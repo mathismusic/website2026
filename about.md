@@ -33,19 +33,25 @@ I sometimes make notes, which you can find [here](https://github.com/mathismusic
 
 - *Quantum Advantage in Proof Systems without Entanglement*
   <br>K. Agaram, N. Spooner, Y. Zheng. **ICALP 2026**.
+  <br><a class="pub-link" href="https://drops.dagstuhl.de/storage/00lipics/lipics-vol374-icalp2026/LIPIcs.ICALP.2026.6/LIPIcs.ICALP.2026.6.pdf">paper</a>
 
 - *Too Polite to Disagree: Understanding Sycophancy Propagation in Multi-Agent Systems*
-  <br>K. Agaram\*, V. Kasprova\*, A. Parulekar\*, A. Alrabah\*, R. Garg, S. Jha. **SIGDIAL 2026**.
+  <br>K. Agaram\*, V. Kasprova\*, A. Parulekar\*, A. Alrabah\*, R. Garg, S. Jha, B. Bozdag, D. Hakkani-Tür. **SIGDIAL 2026**.
+  <br><a class="pub-link" href="https://arxiv.org/pdf/2604.02668">paper</a>
 
 - *Preparing arbitrary stabilizer states via disentangling and path-aware reinforcement learning*
-  <br>K. Agaram\*, S. Midha, V. Garg. **QIP 2025** and **ML4PS@NeurIPS 2025**.
+  <br>K. Agaram, S. Midha, V. Garg. **QIP 2025** and **ML4PS@NeurIPS 2025**.
+  <br><a class="pub-link" href="https://drive.google.com/file/d/1r0wceCelYxuhtMi71Xxoms7_ThVMRl1j/view?usp=sharing">talk</a> (virtual at the APS Global Physics Summit, 2025)
 
-- *Anti-concentration of the value of the XOR-monogamy-of-entanglement game*
-  <br>K. Agaram. Draft available [here](https://mathismusic.github.io/xor-counter.pdf).
+- *On the value and optima of the XOR-monogamy-of-entanglement game*
+  <br>K. Agaram.
+  <br><a class="pub-link" href="https://mathismusic.github.io/xor-counter.pdf">preprint</a>
 
 ### Presentations
 
-- *Quantum State Preparation with Reinforcement Learning* <br>Contributed talk, **APS Global Physics Summit 2025** ([talk](https://drive.google.com/file/d/1r0wceCelYxuhtMi71Xxoms7_ThVMRl1j/view?usp=sharing), [slides](https://drive.google.com/file/d/1YKq-M7_DunXS1fnhZR81ExtQ7sUe4-ES/view?usp=sharing))
+- *Quantum State Preparation with Reinforcement Learning*
+  <br>Contributed talk, **APS Global Physics Summit 2025**.
+  <br><a class="pub-link" href="https://drive.google.com/file/d/1r0wceCelYxuhtMi71Xxoms7_ThVMRl1j/view?usp=sharing">talk</a> <a class="pub-link" href="https://drive.google.com/file/d/1YKq-M7_DunXS1fnhZR81ExtQ7sUe4-ES/view?usp=sharing">slides</a>
 
 <details markdown="1">
 <summary><h3 style="display: inline;">Coursework</h3></summary>

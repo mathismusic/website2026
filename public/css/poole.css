@@ -428,3 +428,33 @@ a.pagination-item:hover {
     border-bottom-right-radius: 4px;
   }
 }
+
+/* Post figures: centered with breathing room */
+.post img {
+  margin: 1.5rem auto;
+}
+
+/* Display math: scroll rather than overflow the page on narrow screens */
+mjx-container[display="true"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2rem 0;
+}
+
+/* Pill links on publication entries; href="#" when the artefact isn't out yet */
+.pub-link {
+  display: inline-block;
+  margin-top: .3rem;
+  padding: .1rem .65rem;
+  font-size: .75rem;
+  letter-spacing: .02em;
+  color: #fff;
+  background-color: #268bd2;
+  border-radius: 999px;
+}
+.pub-link:hover,
+.pub-link:focus {
+  color: #fff;
+  background-color: #1a6fa8;
+  text-decoration: none;
+}
