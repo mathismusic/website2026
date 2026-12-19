@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude log 2026-12-16</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1b;--mute:#6b6a65;--acc:#b4442c;--line:#e3e0d8}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe6;--mute:#9a988f;--acc:#e0795f;--line:#2e2d29}}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,system-ui,sans-serif;max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:1.4em}summary{cursor:pointer;font-weight:600}details{margin:.6em 0}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+.open{border:2px solid var(--acc);padding:8px 12px;border-radius:6px}code{font-size:.92em}hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+.wrap{overflow-x:auto}
+</style></head><body>
+<h1>2026-12-16 · website2026 / about.md</h1>
+
+<hr>
+<section id="t1">
+<h2>Turn 1 · Co-author links in the Research section</h2>
+
+<details open><summary>Crucial / unanticipated</summary><ul>
+<li><b>Pre-existing rendering bug, fixed:</b> lines 37 and 41 had <code>K. Agaram*, R. Ramachandran*</code> with bare asterisks. kramdown (default parser and the GFM parser GitHub Pages uses) reads the pair as emphasis, so it rendered as <code>K. Agaram<em>, R. Ramachandran</em></code>: italic, with both equal-contribution marks gone. I escaped them to <code>\*</code>, which line 49 already does. Without this the new link would also have sat inside the stray italics.</li>
+<li><b>Spelling:</b> arXiv 2604.02668 lists him as <b>Ritwik</b> Garg (not Ritvik). That is why the first search found nothing. about.md says "R. Garg", so no text change was needed.</li>
+<li><b>Two LinkedIn links resting on search snippets:</b> LinkedIn pages can't be fetched, so <code>ritwikgarg</code> and <code>sagarjha18</code> are matched only on the snippet text (see table). Krishna should check both.</li>
+<li><b>Forsyth:</b> his long-standing personal homepage <code>luthuli.cs.uiuc.edu/~daf</code> refused HTTPS (ECONNREFUSED), and the fetch tool always upgrades to HTTPS, so I couldn't check it. Linked the Siebel School faculty page instead, which I confirmed loads.</li>
+</ul></details>
+
+<details open><summary>How I went about it</summary>
+<p>The real difficulty was identity, not finding URLs. Several names are common: the first "Sagar Jha" hit was a Cornell PhD now at Google, the first "Ritvik Garg" hit was an engineer at AI Palette, and one "Siddhant Midha" LinkedIn result was at Home Depot. So I didn't accept a page because the name matched. I accepted it only if the page itself referred back to the shared work: the paper title, the shared advisor, or the affiliation. For the sycophancy paper, the ConvAI lab's team page confirmed three of the links. It does not list Vira, Ritwik or Sagar (Vira is advised by Varun Chandrasekaran), so they needed separate searches. Siddhant's Aalto QuML author page still calls him an IITB undergrad. His Princeton-verified Google Scholar profile lists the RL state-preparation paper with Krishna and links <code>siddhantmidha.com</code>, which says he graduated from IIT Bombay in 2024.</p>
+<p>The asterisk bug turned up because I didn't trust what the markup looked like. The local <code>_site</code> build (Nov 28) is older than the Research section, so I rendered the lines through kramdown directly. That showed the stray <code>&lt;em&gt;</code>.</p>
+</details>
+
+<details open><summary>Links added (14 people, 16 links)</summary><div class="wrap"><table>
+<tr><th>Name</th><th>Link</th><th>Kind</th><th>Identity evidence</th></tr>
+<tr><td>R. Ramachandran (×2)</td><td><code>rahuboy.github.io</code></td><td>site</td><td>Linked from his Siebel Amazon-fellow page; his site says he's advised by Saurabh Gupta</td></tr>
+<tr><td>D. Forsyth</td><td><code>siebelschool.illinois.edu/about/people/faculty/daf</code></td><td>faculty page</td><td>Official; personal homepage couldn't be checked (above)</td></tr>
+<tr><td>S. Gupta (×2)</td><td><code>saurabhg.web.illinois.edu</code></td><td>site</td><td>Same URL already used in the about.md intro</td></tr>
+<tr><td>N. Spooner</td><td><code>spooner.cc</code></td><td>site</td><td>Listed as "Research Website" on his Cornell CS page</td></tr>
+<tr><td>Y. Zheng</td><td><code>yuxi-zheng.github.io</code></td><td>site</td><td>EPFL; lists "quantum advantage in proof systems without entanglement"</td></tr>
+<tr><td>V. Kasprova</td><td><code>virakasprova.github.io</code></td><td>site</td><td>UIUC; lists Too Polite to Disagree (SIGDIAL 2026)</td></tr>
+<tr><td>A. Parulekar</td><td><code>amparulekar.github.io</code></td><td>site</td><td>UIUC; Hakkani-Tür; sycophancy research</td></tr>
+<tr><td>A. Alrabah</td><td><code>aalrabah.github.io</code></td><td>site</td><td>UIUC ConvAI; lists Too Polite to Disagree</td></tr>
+<tr><td>R. Garg</td><td><code>linkedin.com/in/ritwikgarg</code></td><td>LinkedIn</td><td>Snippet: UIUC CS grad student, CS 546 Advanced NLP, AWS. Not fetched.</td></tr>
+<tr><td>S. Jha</td><td><code>linkedin.com/in/sagarjha18</code></td><td>LinkedIn</td><td>Snippet: UIUC MS CS; describes the sycophancy-priors result. Not fetched.</td></tr>
+<tr><td>B. Bozdag</td><td><code>beyzabozdag.github.io</code></td><td>site</td><td>UIUC ConvAI; advised by Hakkani-Tür &amp; Tur</td></tr>
+<tr><td>D. Hakkani-Tür</td><td><code>siebelschool.illinois.edu/about/people/faculty/dilek</code></td><td>faculty page</td><td>Official</td></tr>
+<tr><td>S. Midha</td><td><code>siddhantmidha.com</code></td><td>site</td><td>Princeton; IITB 2024; Scholar lists the RL state-prep paper with Agaram</td></tr>
+<tr><td>V. Garg</td><td><code>users.aalto.fi/~gargv3/</code></td><td>site</td><td>Aalto assistant professor; updated 2026</td></tr>
+</table></div></details>
+
+<details open><summary>Verification</summary><table>
+<tr><th>Check</th><th>Expected</th><th>Got</th></tr>
+<tr><td>Research section through kramdown (GFM input): links found</td><td>16</td><td>16 (list matches the table)</td></tr>
+<tr><td>Stray <code>&lt;em&gt;</code> on author lines</td><td>0</td><td>0</td></tr>
+<tr><td>Literal <code>*</code> equal-contribution marks</td><td>8 (2+2+4)</td><td>8</td></tr>
+</table>
+<p>No <code>tests/</code> entry: this is a content edit, so the render check above is the evidence. I didn't run a full <code>jekyll build</code> and didn't check how it looks in a browser.</p></details>
+
+<details><summary>Files</summary><ul><li>Changed: <code>about.md</code> lines 37, 41, 45, 49, 53. No git actions.</li></ul></details>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+<li>Forsyth: switch to <code>http://luthuli.cs.uiuc.edu/~daf/</code> if Krishna prefers it and it loads for him.</li>
+<li>Carried from 2026-11-28 (unlogged): ClustrMaps only tracks <code>about.md</code>; Google Analytics is off (<code>google_analytics_id</code> is commented out in YAML). Stats need Krishna's ClustrMaps login.</li>
+</ul></div>
+
+<hr>
+<section id="t2">
+<h2>Turn 2 · Local preview</h2>
+<ul>
+<li>Started <code>jekyll serve --port 4000</code> in the background from the repo root; built in 0.18 s with no errors. It rebuilds <code>_site/</code>, which is gitignored.</li>
+<li>Opened <code>http://127.0.0.1:4000/website2026/about/</code> (the path includes the <code>baseurl: /website2026</code> from <code>_config.yml</code>). It returns HTTP 200, and the served HTML has <code>K. Agaram*, &lt;a href="https://rahuboy.github.io/"&gt;R. Ramachandran&lt;/a&gt;*</code> on both papers, confirming the escaped asterisks render as plain text.</li>
+</ul>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Jekyll server still running (background task b6uig1tjp, port 4000); stop it when you're done previewing.</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+<li>Forsyth: switch to <code>http://luthuli.cs.uiuc.edu/~daf/</code> if Krishna prefers it and it loads for him.</li>
+<li>ClustrMaps only tracks <code>about.md</code>; Google Analytics is off. Stats need Krishna's ClustrMaps login.</li>
+</ul></div>
+
+<hr>
+<section id="t3">
+<h2>Turn 3 · Do Forsyth and Hakkani-Tür have personal pages?</h2>
+<p><b>Supersedes Turn 1's "Forsyth: couldn't check":</b> the fetch tool always upgrades to HTTPS, which <code>luthuli</code> refuses. Plain <code>curl</code> over HTTP (allowed by the sandbox) returns 200.</p>
+<table>
+<tr><th>Person</th><th>Candidate</th><th>Result</th></tr>
+<tr><td>Forsyth</td><td><code>http://luthuli.cs.uiuc.edu/~daf/</code></td><td>200 over HTTP; title "D.A. Forsyth's Home Page"; his books, courses, group, diving photos; years up to 2026 appear. Research section says "Out of date material removed; revision in progress". HTTPS refused.</td></tr>
+<tr><td>Hakkani-Tür</td><td><code>dilek.web.illinois.edu</code></td><td>Stub: two CS 598 course pages + "check my official web page" linking <code>dilekh.github.io</code></td></tr>
+<tr><td>Hakkani-Tür</td><td><code>dilekh.github.io</code></td><td>404 over both HTTP and HTTPS (the GitHub user <code>dilekh</code> exists, but has no Pages site)</td></tr>
+</table>
+<p>about.md not changed this turn; waiting on Krishna's choice.</p>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Krishna to choose: Forsyth → luthuli HTTP homepage (recommended) or keep the faculty page; Hakkani-Tür → keep the faculty page or switch to the ConvAI lab site.</li>
+<li>Jekyll server still running (background task b6uig1tjp, port 4000).</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+<li>ClustrMaps only tracks <code>about.md</code>; Google Analytics is off.</li>
+</ul></div>
+
+<hr>
+<section id="t4">
+<h2>Turn 4 · Forsyth link swapped; Coursework commented out</h2>
+<ul>
+<li><code>about.md</code>: D. Forsyth now links to <code>http://luthuli.cs.uiuc.edu/~daf/</code> (HTTP only; HTTPS is refused by that server).</li>
+<li><code>about.md</code>: the whole Coursework <code>&lt;details&gt;</code> block is wrapped in <code>&lt;!-- … --&gt;</code>, as the file already does for the old resume line. Kramdown passes the comment through, so the text is <b>hidden on the page but still in the page source</b>. Delete the block if it should be gone entirely.</li>
+<li>Verified on the live server after the rebuild: Forsyth's <code>href</code> is the luthuli URL; there's no Coursework <code>&lt;details&gt;</code> outside a comment; the Presentations heading still renders.</li>
+</ul>
+<p>Hakkani-Tür kept on the faculty page (no instruction to change).</p>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Jekyll server still running (background task b6uig1tjp, port 4000).</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+<li>ClustrMaps only tracks <code>about.md</code>; Google Analytics is off.</li>
+</ul></div>
+
+<hr>
+<section id="t5">
+<h2>Turn 5 · Social icons row (GitHub, LinkedIn, CV, X)</h2>
+<p><img src="2026-12-16-icons.png" style="max-width:100%;border:1px solid var(--line)" alt="icon strip render"></p>
+<details open><summary>Decisions (Krishna)</summary><table><tr><th>Fork</th><th>Decision</th></tr>
+<tr><td>CV target</td><td>Copy <code>../cv/cv-fulltime-robotics-nov26/krishna-agaram-resume.pdf</code> into the repo</td></tr>
+<tr><td>Color</td><td>Site link blue (<code>currentColor</code> → #268bd2)</td></tr>
+<tr><td>Placement</td><td>Replaces line 29 ("Here's my Github and LinkedIn") in place</td></tr>
+<tr><td>Method</td><td>Inline SVG in <code>_includes/social-icons.html</code></td></tr></table></details>
+<details open><summary>Crucial / unanticipated</summary><ul>
+<li><b>The CV answer came through cut off</b> ("cp … from ../cv/cv-fulltime…"). Only one folder matches, <code>cv-fulltime-robotics-nov26</code>, and it holds one <code>krishna-agaram-resume.pdf</code> (Dec 15). I copied it to the repo root, next to <code>cv_oct25.pdf</code>; <code>cmp</code> confirms the copy is identical. The old <code>cv_oct25.pdf</code> is left untouched.</li>
+<li><b>Correction:</b> I'd said Simple Icons might have dropped LinkedIn. It hasn't: <code>icons/linkedin.svg</code> is in the current 16.41.0, so all three logos come from one CC0 source.</li>
+<li><b>CV icon is my own path</b> (page + folded corner + two lines, <code>fill-rule="evenodd"</code> cut-outs), so there's no third-party license to track.</li>
+<li>The paths were copied by a script from the downloaded SVGs, not retyped, so there are no transcription errors.</li>
+<li><b>about.md had already been staged by Krishna</b>; these edits are unstaged on top (<code>MM</code>).</li>
+</ul></details>
+<details open><summary>Verification</summary><table>
+<tr><th>Check</th><th>Expected</th><th>Got</th></tr>
+<tr><td>Icon links in built page (href order)</td><td>github/mathismusic, linkedin, /website2026/krishna-agaram-resume.pdf, x.com/kagaram64</td><td>exactly that</td></tr>
+<tr><td>SVGs inside <code>.social-icons</code></td><td>4</td><td>4</td></tr>
+<tr><td>Old "Here's my" sentence</td><td>0</td><td>0</td></tr>
+<tr><td>Liquid source comment leaking to HTML</td><td>0</td><td>0</td></tr>
+<tr><td>Resume URL on local server</td><td>200 application/pdf</td><td>200 application/pdf</td></tr>
+<tr><td>Visual (Quick Look render of the four paths, above)</td><td>recognizable icons</td><td>Readable: octocat, "in", document, X. The CV page is narrower (16 of 24 units wide).</td></tr>
+</table><p>Not checked: the actual page layout in a browser (no headless Chrome here). It's open in Krishna's browser for him to look at.</p></details>
+<details><summary>Files</summary><ul><li>New: <code>_includes/social-icons.html</code> (2.4 KB), <code>krishna-agaram-resume.pdf</code>.</li><li>Changed: <code>about.md</code> line 29 → <code>{% include social-icons.html %}</code>. No git actions.</li></ul></details>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Krishna to eyeball the icon row on the page (size 1.6em, spacing 0.7em, hover dims to 70%).</li>
+<li>Remove the old <code>cv_oct25.pdf</code>? Left in place; nothing on the page links to it now.</li>
+<li>Jekyll server running (background task bc1fpg4eq, port 4000).</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+</ul></div>
+
+<hr>
+<section id="t6">
+<h2>Turn 6 · Icon row "not aligned": looked at it, found the CV glyph, fixed</h2>
+<p><b>Supersedes Turn 5's visual check:</b> the Quick Look strip I judged there placed each icon in a fixed 24-unit slot. That hid exactly the defect Krishna saw, because spacing on the real page comes from the boxes plus CSS margins.</p>
+<p>Before / after (Zen, 4× crop):<br><img src="2026-12-16-icons-before.png" style="max-width:49%;border:1px solid var(--line)"> <img src="2026-12-16-icons-after.png" style="max-width:49%;border:1px solid var(--line)"></p>
+<details open><summary>How I looked</summary>
+<p>No Chrome on this machine; Krishna's default browser is Zen (Firefox engine). Two renderers:</p>
+<ol>
+<li>A small Swift program (<code>scratchpad/snap.swift</code>) that loads the page in an offscreen WebKit view and saves a screenshot of the full page or of one element.</li>
+<li>Zen itself headless: <code>zen --headless -no-remote -profile &lt;tmp&gt; --window-size=… --screenshot</code>, with a temporary profile so it doesn't clash with his running browser. Setting <code>layout.css.devPixelsPerPx</code> to 3 in <code>user.js</code> was ignored in headless mode, so I cropped the 1× render and upscaled it with <code>sips</code>.</li>
+</ol>
+<p>Both engines agreed, which rules out a Firefox-only layout difference.</p></details>
+<details open><summary>Diagnosis (CSS px, measured off the 4× crop)</summary><table>
+<tr><th></th><th>GitHub</th><th>LinkedIn</th><th>CV before</th><th>CV after</th><th>X</th></tr>
+<tr><td>Glyph height</td><td>32</td><td>32</td><td>27</td><td>32</td><td>32</td></tr>
+<tr><td>Glyph width</td><td>32</td><td>32</td><td>22</td><td>23.5</td><td>31</td></tr>
+<tr><td>Gap to next</td><td>19.5</td><td>26 → 20.75</td><td>26</td><td>21</td><td>—</td></tr>
+</table>
+<p>Vertical centres were already within ~1 px. The defect: my CV path only filled x 4–20, y 2–22 of its 24×24 box, while the Simple Icons logos fill theirs edge to edge. So the CV drew 17% shorter and sat in 4 units (~0.27em) of empty space on each side.</p></details>
+<details open><summary>Fix</summary><ul>
+<li>CV path redrawn to fill an 18×24 box (<code>viewBox="0 0 18 24"</code>), with <code>style="width: 1.2em"</code> on that one SVG so the box keeps the page's proportions at the same 1.6em height.</li>
+<li>Result in Zen: all four glyphs share the same top and bottom, and the gaps are 19.5 / 20.75 / 21 px. The remaining ±1 px comes from the GitHub circle's anti-aliasing and the X glyph's 0.26-unit side inset.</li>
+</ul></details>
+<details open><summary>Not changed, noticed</summary><ul><li>The icon row sits ~26 px above the next paragraph but ~33 px below the rule above it, so it visually groups with the paragraph below. The old "Here's my Github…" line had the same spacing.</li></ul></details>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Krishna: is the size/spacing mismatch what "not aligned" meant, or is something else off in his window (zoom level, width)?</li>
+<li>Optional: more space between the icon row and the paragraph below.</li>
+<li>Remove the old <code>cv_oct25.pdf</code>? Left in place.</li>
+<li>Jekyll server running (background task bc1fpg4eq, port 4000).</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+</ul></div>
+
+<hr>
+<section id="t7">
+<h2>Turn 7 · Icons centred + CV tile; sidebar Quotes → Day in the Life; new photo</h2>
+<p><img src="2026-12-16-icons-v4.png" style="max-width:100%;border:1px solid var(--line)" alt="icon row v4 (Zen, 4x)"></p>
+<details open><summary>Decisions (Krishna)</summary><table><tr><th>Fork</th><th>Decision</th></tr>
+<tr><td>"Not horizontally aligned"</td><td>Centre the row in the text column</td></tr>
+<tr><td>CV icon</td><td>White "CV" on a blue rounded tile, same as LinkedIn's</td></tr>
+<tr><td>Sidebar label / tab</td><td>"Day in the Life", same tab</td></tr>
+<tr><td>Publish from day-in-the-life/</td><td>Only <code>web/</code></td></tr>
+<tr><td>Photo</td><td>Gemini illustration at its own resolution and size, not resized to match the old photo. Caption removed.</td></tr></table></details>
+<details open><summary>Crucial / unanticipated</summary><ul>
+<li><b>Turn 6's "aligned" was correct, but I'd misread the complaint:</b> JS measurement had all four glyph centres at 794.25 px and gaps of 20.0–20.5 px. Krishna meant "centre the row".</li>
+<li><b>Centring with flexbox, not <code>text-align</code>:</b> the old per-icon <code>margin-right</code> plus the whitespace between the links would have left a trailing 0.7em, putting the row off-centre. Flex with <code>gap: 1em</code> ignores whitespace-only text. <code>svg { display:block }</code> drops the space an inline image reserves below the baseline. Measured: row centre 639.83 vs column 640.00 (the 0.17 px is the X glyph's side inset).</li>
+<li><b>CV tile letter size is a trade-off:</b> the tile is 24×24 units, corner radius 1.75 (LinkedIn's dimensions), and renders 32×32 px like LinkedIn. The letters are SVG <code>&lt;text&gt;</code> (system-ui, weight 800, size 13; side margins 2.66 units). At 11.5 / 700 they read as lowercase next to "in". They can't match the "n"'s height without either nearly touching the tile edges or switching to a condensed font.</li>
+<li><b>Jekyll exclude semantics checked in the installed gem:</b> Jekyll 4.4.1 <code>configuration.rb:266</code> concatenates DEFAULT_EXCLUDES onto a custom list. GitHub Pages builds with Jekyll 3.x, which replaces the defaults instead; that's harmless here (no Gemfile/node_modules/vendor).</li>
+<li><b>Config changes need a server restart</b> (auto-regeneration doesn't reload <code>_config.yml</code>). Restarted; the old task bc1fpg4eq's "failed" notice was that intentional kill.</li>
+<li><b>Day in the Life screenshots come out blank in both Zen headless and offscreen WebKit</b>, but that's a capture limit, not a site bug. Probe with an error recorder injected at document start: canvas 2560×2400 created, WebGL2 available, 0 errors/rejections, and all 11 local assets fetched from <code>/website2026/day-in-the-life/web/assets/</code> with byte counts equal to the files on disk (e.g. robot.glb 3,824,884). The CDN three.js modules loaded too (cross-origin, so no byte counts are reported).</li>
+</ul></details>
+<details open><summary>Verification</summary><table>
+<tr><th>Check</th><th>Expected</th><th>Got</th></tr>
+<tr><td>Sidebar entries (served HTML)</td><td>About, Day in the Life, Blog</td><td>About, Day in the Life, Blog</td></tr>
+<tr><td><code>/website2026/quotes/</code></td><td>still served</td><td>200</td></tr>
+<tr><td><code>day-in-the-life/web/</code>, main.js, assets/robot.glb</td><td>200</td><td>200, 200, 200</td></tr>
+<tr><td>robot_source/…hdf5, build.sh, blender/</td><td>404 (excluded)</td><td>404, 404, 404</td></tr>
+<tr><td><code>_site/day-in-the-life</code></td><td>only web/</td><td>web/ (7.5 MB)</td></tr>
+<tr><td>Icon row centre vs column centre</td><td>equal</td><td>639.83 vs 640.00 px</td></tr>
+<tr><td>CV tile vs LinkedIn tile</td><td>same size</td><td>32×32 vs 32×32 px</td></tr>
+<tr><td>CV text box centre vs tile centre</td><td>equal</td><td>(666.00, 794.25) both</td></tr>
+<tr><td>Photo copy</td><td>byte-identical</td><td><code>cmp</code> OK, 2,803,142 bytes</td></tr>
+<tr><td>Photo on page</td><td>uncropped</td><td>natural 1752×2336 (0.7500) shown 210×280 (0.7500); visually full image</td></tr>
+<tr><td>Caption / canyon img</td><td>gone</td><td>gone / gone</td></tr>
+</table></details>
+<details><summary>Files</summary><ul>
+<li>Changed: <code>_includes/social-icons.html</code> (flex layout, CV tile), <code>_includes/sidebar.html</code> (skip Quotes; Day in the Life link before Blog), <code>_config.yml</code> (exclude list), <code>about.md</code> (photo src/alt, caption removed).</li>
+<li>New: <code>public/me-ice-cream.jpeg</code>. Untouched: <code>quotes.md</code>, <code>public/me-at-canyon.jpg</code>, all of <code>day-in-the-life/</code>. No git actions.</li>
+<li>Tooling (scratchpad only): <code>snap.swift</code> now takes a JS probe and a DELAY env var, and records errors from document start.</li></ul></details>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Krishna to look at the Day in the Life scene in his browser (my capture tools can't show WebGL).</li>
+<li>If the CV letters should be as tall as LinkedIn's "in": switch to a condensed font.</li>
+<li>Publishing: <code>day-in-the-life/</code>, <code>public/me-ice-cream.jpeg</code>, <code>krishna-agaram-resume.pdf</code>, <code>_includes/social-icons.html</code> are all untracked, so the live site needs them committed. <code>claude_log/</code> is also inside the Jekyll source and would be published if committed.</li>
+<li>Remove old <code>cv_oct25.pdf</code> / <code>public/me-at-canyon.jpg</code>? Both left in place, unreferenced.</li>
+<li>Jekyll server running (background task b14augcqz, port 4000).</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+</ul></div>
+
+<hr>
+<section id="t8">
+<h2>Turn 8 (Dec 17) · Photo eating the right edge → Jon Barron–style bio header</h2>
+<p><img src="2026-12-16-bio-1280.png" style="max-width:66%;border:1px solid var(--line)" alt="bio header at 1280"> <img src="2026-12-16-bio-390.png" style="max-width:30%;border:1px solid var(--line)" alt="bio header at 390"></p>
+<details open><summary>Crucial / unanticipated</summary><ul>
+<li><b>The old layout was broken on most screens, not just "too far right":</b> the photo hung outside the 760 px column via a hard-coded <code>margin-right:-240px</code>. Measured right-edge gap: 156 px at 1512, 40 px at 1280, then negative (clipped; the theme hides overflow) from ~1220 down. At 390 (phone) the photo was <b>entirely off-screen</b>. Same for the old canyon photo.</li>
+<li><b>Decision path:</b> I proposed a right-hand photo column (accepted shape: photo inside the column, centred above on narrow screens; scope "every page"). Krishna then clarified "textbook figure", and then switched to <b>Jon Barron's layout</b>. Barron's supersedes both; the "every page" scope no longer applies (only the About header changes).</li>
+<li><b>Barron's layout read from his actual source</b> (<code>jonbarron.info</code> index + <code>stylesheet.css</code>), not recalled: <code>.bio</code> flex row, <code>align-items:center</code>; text 63% / photo 37%; img <code>width:100%; object-fit:cover; border-radius:50%</code>, wrapped in a link to the full image; at <code>max-width:640px</code>, <code>column-reverse</code> with a 148 px centred circle.</li>
+<li><b>Adaptation 1 (circle):</b> his image is square, so 50% radius gives a circle; Krishna's is 3:4, which would give an ellipse. Added <code>aspect-ratio:1</code> + <code>object-position:50% 30%</code> (a square crop on the page only; the file is untouched).</li>
+<li><b>Adaptation 2:</b> no left padding on <code>.bio-text</code> (Barron has 2.5% all round), so the intro stays flush with the rest of the column.</li>
+<li>kramdown parses markdown inside <code>&lt;div class="bio-text" markdown="1"&gt;</code> even when it's nested in a plain HTML div; the links render as <code>&lt;a&gt;</code> (checked in the built HTML).</li>
+</ul></details>
+<details open><summary>Verification (WebKit, JS-measured)</summary><table>
+<tr><th>Viewport</th><th>Column</th><th>Text</th><th>Photo</th><th>Inside column</th></tr>
+<tr><td>1512</td><td>376–1136</td><td>396–850</td><td>868–1116, 248×248</td><td>yes</td></tr>
+<tr><td>1280</td><td>260–1020</td><td>280–734</td><td>752–1000, 248×248</td><td>yes</td></tr>
+<tr><td>1024</td><td>132–892</td><td>152–606</td><td>624–872, 248×248</td><td>yes</td></tr>
+<tr><td>800</td><td>80–720</td><td>100–478</td><td>493–700, 207×207</td><td>yes</td></tr>
+<tr><td>640</td><td>0–640</td><td>20–620</td><td>246–394, 148×148 (on top)</td><td>yes</td></tr>
+<tr><td>390</td><td>0–390</td><td>16–374</td><td>121–269, 148×148 (on top)</td><td>yes</td></tr>
+</table><p>Visual check (renders above, readable): circle keeps face, cone and shirt; the cone-holding hand just touches the circle's lower-left edge.</p></details>
+<details><summary>Files</summary><ul>
+<li><code>about.md</code>: float div + first two paragraphs → <code>.bio</code> / <code>.bio-text</code> (markdown) / <code>.bio-photo</code> (linked img). Inline photo styles removed.</li>
+<li><code>public/css/lanyon.css</code>: appended the <code>.bio*</code> rules + 640 px media query.</li></ul></details>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Optional, also Barron-like: move the icon row up under the intro (his links row sits under the bio). Not done; "picture like Barron" read as the photo only.</li>
+<li>Crop framing: <code>object-position: 50% 30%</code>; adjust if Krishna wants the face higher/lower.</li>
+<li>Krishna to look at the Day in the Life scene in his browser (my capture tools can't show WebGL).</li>
+<li>Publishing: new files untracked (day-in-the-life/, me-ice-cream.jpeg, resume PDF, social-icons include); claude_log/ would publish if committed.</li>
+<li>Remove old <code>cv_oct25.pdf</code> / <code>public/me-at-canyon.jpg</code>? Left in place, unreferenced.</li>
+<li>Jekyll server running (background task b14augcqz, port 4000).</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+</ul></div>
+
+<hr>
+<section id="t9">
+<h2>Turn 9 (Dec 17) · Icon row moved under the photo; memory saved</h2>
+<p><img src="2026-12-16-bio-links-1280.png" style="max-width:66%;border:1px solid var(--line)" alt="bio with links, 1280"> <img src="2026-12-16-bio-links-390.png" style="max-width:30%;border:1px solid var(--line)" alt="bio with links, 390"></p>
+<ul>
+<li><code>about.md</code>: <code>{% include social-icons.html %}</code> moved from its own spot (between the hobbies paragraph and the notes paragraph) into <code>.bio-photo</code>, right after the photo link. The page has exactly one icon row (measured <code>rows=1</code>).</li>
+<li><code>lanyon.css</code>: <code>.bio-photo .social-icons { margin: 0.8rem 0 0 }</code>. On phones (≤640 px) the photo's bottom margin moved to the icon row (<code>0.8rem 0 1rem</code>), so the order is photo → icons → text with no doubled gap.</li>
+</ul>
+<table><tr><th>Viewport</th><th>Photo centre x</th><th>Icon row centre x</th><th>Gap photo→icons</th><th>Inside column</th></tr>
+<tr><td>1280</td><td>875.8</td><td>875.8</td><td>20.0 px</td><td>yes</td></tr>
+<tr><td>800</td><td>596.5</td><td>596.5</td><td>20.0 px</td><td>yes</td></tr>
+<tr><td>390</td><td>195.0</td><td>195.0</td><td>12.8 px (rem = 16 px on phones)</td><td>yes</td></tr></table>
+<p><b>Memory saved</b> (Krishna approved): <code>website-visual-verification.md</code>. For visual changes, render and measure myself (Zen headless with a temp profile, plus the WebKit JS probe), check several widths, and verify WebGL via a probe, not a screenshot. Indexed in MEMORY.md.</p>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Crop framing: <code>object-position: 50% 30%</code>; adjust if wanted.</li>
+<li>Krishna to look at the Day in the Life scene in his browser.</li>
+<li>Publishing: new files untracked (day-in-the-life/, me-ice-cream.jpeg, resume PDF, social-icons include); claude_log/ would publish if committed.</li>
+<li>Remove old <code>cv_oct25.pdf</code> / <code>public/me-at-canyon.jpg</code>? Left in place, unreferenced.</li>
+<li>Jekyll server running (background task b14augcqz, port 4000).</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+</ul></div>
+
+<hr>
+<section id="t10">
+<h2>Turn 10 (Dec 17) · CV tile → Roboto Condensed; intro wording</h2>
+<p>Font options shown to Krishna (opened in his browser): <br><img src="2026-12-16-cv-fonts.png" style="max-width:45%;border:1px solid var(--line)" alt="font comparison"></p>
+<details open><summary>Decisions (Krishna)</summary><table><tr><th>Fork</th><th>Decision</th></tr>
+<tr><td>CV font</td><td>A · Roboto Condensed 700 (from a 5-way comparison: Roboto Condensed, Barlow Condensed, Oswald, IBM Plex Sans Condensed, Archivo Narrow)</td></tr>
+<tr><td>Name</td><td>"I'm Krishna Agaram" → "I'm Krishna"</td></tr>
+<tr><td>Interests list</td><td>Removed "cool dev projects"; the list now ends "…deep learning theory and pure math."</td></tr>
+<tr><td>Advisor line</td><td>"where I'm lucky to work with Prof. Saurabh Gupta" (Krishna's own suggestion, "fortunate to be advised by", nearly duplicates Rahul's homepage wording; he picked "lucky to work with")</td></tr></table></details>
+<details open><summary>How / notes</summary><ul>
+<li>The tile was already sans-serif (system-ui); the real ask was condensed. No condensed face is guaranteed on visitors' machines, so it loads a webfont. The Google Fonts <code>text=CV</code> parameter serves only those two glyphs. The <code>&lt;link&gt;</code> sits inside <code>social-icons.html</code>, so the include stays self-contained. Fallbacks: <code>'Arial Narrow', sans-serif</code>.</li>
+<li>Verified on the page: <code>document.fonts.check('700 15px "Roboto Condensed"') = true</code>; letter box x 3.39–20.61, y 3.20–20.80 in the 24-unit tile (LinkedIn's letter margin is 3.55). Rendered in both WebKit and Zen; reads as capital "CV".</li>
+</ul></details>
+<p><img src="2026-12-16-bio-v7.png" style="max-width:66%;border:1px solid var(--line)" alt="bio header with Roboto Condensed CV"> <span style="color:var(--mute)">(screenshot taken before the two wording edits)</span></p>
+<details><summary>Files</summary><ul><li><code>_includes/social-icons.html</code>: font link + CV <code>&lt;text&gt;</code> attributes. <code>about.md</code>: three wording edits.</li></ul></details>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Crop framing: <code>object-position: 50% 30%</code>; adjust if wanted.</li>
+<li>Krishna to look at the Day in the Life scene in his browser.</li>
+<li>Publishing: new files untracked (day-in-the-life/, me-ice-cream.jpeg, resume PDF, social-icons include); claude_log/ would publish if committed.</li>
+<li>Remove old <code>cv_oct25.pdf</code> / <code>public/me-at-canyon.jpg</code>? Left in place, unreferenced.</li>
+<li>Jekyll server running (background task b14augcqz, port 4000).</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+</ul></div>
+
+<hr>
+<section id="t11">
+<h2>Turn 11 (Dec 17) · Paper statuses 🎉</h2>
+<ul>
+<li><i>Rollout Aggregation Stabilizes On-Policy RL</i>: "SimBench2Real workshop at <b>CoRL 2026</b>. Under review." → "<b>ICLR 2027</b> and SimBench2Real workshop at <b>CoRL 2026</b>." (accepted; order as Krishna specified).</li>
+<li><i>Robot Policies should Account for Sensing Cost</i>: "Under review." → "Under review at RSS 2027." RSS is left <b>unbolded</b> on purpose: bold marks accepted venues elsewhere on the page. Flagged to Krishna.</li>
+<li>Earlier in this turn: the intro now reads "…a grad student at UIUC, where I'm lucky to work with Prof. Saurabh Gupta. … deep learning theory and pure math." (checked in the served page's text).</li>
+<li>Served HTML checked: both lines render as above.</li>
+</ul>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Bold "RSS 2027" too? Currently plain.</li>
+<li>Crop framing: <code>object-position: 50% 30%</code>; adjust if wanted.</li>
+<li>Krishna to look at the Day in the Life scene in his browser.</li>
+<li>Publishing: new files untracked (day-in-the-life/, me-ice-cream.jpeg, resume PDF, social-icons include); claude_log/ would publish if committed.</li>
+<li>Remove old <code>cv_oct25.pdf</code> / <code>public/me-at-canyon.jpg</code>? Left in place, unreferenced.</li>
+<li>Jekyll server running (background task b14augcqz, port 4000).</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+</ul></div>
+
+<hr>
+<section id="t12">
+<h2>Turn 12 (Dec 17) · Venue punctuation + bold RSS</h2>
+<ul>
+<li>Rollout Aggregation: "<b>ICLR 2027</b>, SimBench2Real workshop at <b>CoRL 2026</b>." (comma instead of "and").</li>
+<li>Sensing Cost: "Under review at <b>RSS 2027</b>." <b>Supersedes Turn 11:</b> I'd left RSS unbolded to set it apart from acceptances; Krishna wants it bold.</li>
+<li>Both checked in the served HTML.</li>
+</ul>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Crop framing: <code>object-position: 50% 30%</code>; adjust if wanted.</li>
+<li>Krishna to look at the Day in the Life scene in his browser.</li>
+<li>Publishing: new files untracked (day-in-the-life/, me-ice-cream.jpeg, resume PDF, social-icons include); claude_log/ would publish if committed.</li>
+<li>Remove old <code>cv_oct25.pdf</code> / <code>public/me-at-canyon.jpg</code>? Left in place, unreferenced.</li>
+<li>Jekyll server running (background task b14augcqz, port 4000).</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+</ul></div>
+
+<hr>
+<section id="t13">
+<h2>Turn 13 (Dec 17) · OpenReview "paper" pill for the ICLR paper</h2>
+<ul>
+<li>Link taken from the CV source: <code>../cv/cv-fulltime-robotics-nov26/chapters/preprints.tex</code> line 6, <code>https://openreview.net/forum?id=3KFpcMYaws</code>, attached to the Rollout Aggregation entry (labelled "preprint" there; "paper" here to match the ICALP/SIGDIAL pills, as Krishna asked).</li>
+<li><code>about.md</code>: the entry's empty <code>&lt;br&gt;</code> line now holds <code>&lt;a class="pub-link" href="…3KFpcMYaws"&gt;paper&lt;/a&gt;</code>, the same markup as the ICALP and SIGDIAL pills.</li>
+<li><b>Not independently verified:</b> OpenReview's API returns a bot challenge (403 ChallengeRequiredError) and the forum page redirects (307), so I couldn't confirm the ID → title from here. Provenance is Krishna's own CV.</li>
+<li><b>Noticed:</b> the CV source still says "<i>Under review</i> at ICLR 2027", so the linked <code>krishna-agaram-resume.pdf</code> is now behind the page.</li>
+<li>Served page has three "paper" pills (the ICLR, ICALP and SIGDIAL entries), all with the same computed size and background (see chat).</li>
+</ul>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>CV PDF still lists ICLR 2027 as under review; update the CV and re-copy <code>krishna-agaram-resume.pdf</code>?</li>
+<li>Crop framing: <code>object-position: 50% 30%</code>; adjust if wanted.</li>
+<li>Krishna to look at the Day in the Life scene in his browser.</li>
+<li>Publishing: new files untracked (day-in-the-life/, me-ice-cream.jpeg, resume PDF, social-icons include); claude_log/ would publish if committed.</li>
+<li>Remove old <code>cv_oct25.pdf</code> / <code>public/me-at-canyon.jpg</code>? Left in place, unreferenced.</li>
+<li>Jekyll server running (background task b14augcqz, port 4000).</li>
+<li>Krishna to confirm the two LinkedIn matches: <code>ritwikgarg</code>, <code>sagarjha18</code>.</li>
+</ul></div>
+</body></html>

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude log 2026-10-06</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1b;--mute:#6b6a65;--acc:#b4442c;--line:#e3e0d8}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe6;--mute:#9a988f;--acc:#e0795f;--line:#2e2d29}}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,system-ui,sans-serif;max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:1.4em}summary{cursor:pointer;font-weight:600}details{margin:.6em 0}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+.open{border:2px solid var(--acc);padding:8px 12px;border-radius:6px}code{font-size:.92em}hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+</style></head><body>
+<h1>2026-10-06 · website2026 / day-in-the-life</h1>
+<p>Continues <a href="2026-10-05.html">2026-10-05</a>.</p>
+
+<hr>
+<section id="t1">
+<h2>Turn 1 · Automatic gaze toward the action; plan for Newton physics and the reading scene</h2>
+<p><img src="2026-10-06-gaze-desk.png" style="max-width:49%;border:1px solid var(--line)"> <img src="2026-10-06-gaze-climber.png" style="max-width:49%;border:1px solid var(--line)"></p>
+<details open><summary>Decisions (Krishna)</summary><table><tr><th>Fork</th><th>Decision</th></tr>
+<tr><td>Gaze range</td><td>Watch as you pass (up to ~120°)</td></tr>
+<tr><td>Reading scene</td><td>By the pond in the woods; page turns + coffee sips</td></tr>
+<tr><td>Ride physics</td><td>1-DOF Newton: gravity, drag, rolling friction (with normal force), chain lift / brakes / tyre-drive boosters as forces</td></tr>
+<tr><td>Order</td><td>Gaze → physics → reading. Krishna suggested parallel subagents.</td></tr></table></details>
+<details open><summary>Crucial / unanticipated</summary><ul>
+<li><b>Parallel work split by file ownership:</b> agent A owns the reading scene in Blender (scene_reading.py, its build_avatar line, its tests); agent B owns web/ride.js (a pure physics function) and its node:test tests; I own main.js/woods.js. Git worktrees were not an option: day-in-the-life/ is untracked, and git writes need an explicit request.</li>
+<li><b>Gaze model:</b> a blend of "slightly down the track" and look targets (desk head, climber chest, runner chest), each weighted by distance (full ≤4 m, none ≥11 m) and by angle from straight ahead (fades 100°→120°). Attention is full once the summed weight reaches 0.6.</li>
+<li><b>Spring lag, measured then cancelled:</b> a first-order follower lags a target sweeping at ω by ω/k. Passing the desk at ~2 m/s and 2.5 m (ω≈0.8 rad/s, k=2/s) that is ≈23°, which matched the measured medians. Lead (aiming ahead by the gaze's own smoothed rate / k) cancels it. Lead amplified scene-switch transients (peak 266°/s), so the combined turn rate is capped at 115°/s. (A per-axis cap allowed √2× that on diagonals, so the cap is on the combined rate.)</li>
+<li>After a drag, the view now returns to the automatic gaze, not to straight ahead.</li>
+</ul></details>
+<details open><summary>Measurements (one full lap, real time in headless Chromium, 1290 frames)</summary><table>
+<tr><th>Version</th><th>Max |yaw|</th><th>Turn rate med / 95% / max (°/s)</th><th>Desk err med / 90%</th><th>Climber</th><th>Runner</th></tr>
+<tr><td>Plain spring</td><td>85°</td><td>29 / 98 / 146</td><td>12.9 / 45.1°</td><td>20.6 / 34.4°</td><td>4.1 / 35.9°</td></tr>
+<tr><td>+ attention mapping + lead</td><td>110°</td><td>34 / 166 / 266</td><td>10.7 / 33.9°</td><td>2.5 / 16.7°</td><td>1.0 / 28.6°</td></tr>
+<tr><td>+ per-axis cap</td><td>110°</td><td>36 / 144 / 162</td><td>10.7 / 34.2°</td><td>2.9 / 20.2°</td><td>1.3 / 37.0°</td></tr>
+<tr><td><b>+ combined cap (final)</b></td><td>110°</td><td>38 / 115 / 115</td><td>10.7 / 37.3°</td><td>3.7 / 30.4°</td><td>1.6 / 39.8°</td></tr>
+</table><p>"err" = angle between the view centre and the scene's look bone while that scene's weight &gt; 0.8. The 90th percentiles are the turn-in transients at each approach; the horizontal field of view is about ±42°. Screenshots paused at t=0.8 / 6.3 / 13.4 s with no yaw given: the gaze centres the typist, the runner on the bridge, and the climber.</p></details>
+</section>
+
+<hr>
+<section id="t2">
+<h2>Turn 1 (cont.) · Newton physics integrated; reading scene placed</h2>
+<p><img src="2026-10-06-reader-runner.png" style="max-width:49%;border:1px solid var(--line)"> <img src="2026-10-06-drop.png" style="max-width:49%;border:1px solid var(--line)"></p>
+<details open><summary>Agents' work, checked independently</summary><table><tr><th>Agent</th><th>Delivered</th><th>My check</th></tr>
+<tr><td>B: physics</td><td>web/ride.js (simulateRide, pure), tests/ride.test.mjs (6)</td><td>Re-ran node tests (6/6); read all 129 lines; sign conventions match main.js (right = T×ŷ, +bank tilts up to the right); gravity uses the exact Δy, so the ledger closes exactly</td></tr>
+<tr><td>A: reading</td><td>blender/scene_reading.py (prone pose, page turn, sip; reading.glb with reading_mug + reading_page clips, 10 s), build wiring, tests/test_reading_glb.py (5)</td><td>Rebuilt and ran the full suite; fixed the one failing expected-clip list (a file A didn't own)</td></tr></table></details>
+<details open><summary>Crucial / unanticipated: what real physics exposed (each found by a stall error or a debug number)</summary><ul>
+<li><b>Stall 1, after the woods booster:</b> leaving at ~3.1 m/s the car climbs v²/2g ≈ 0.49 m, but the next hill rose 0.8 m. The old formula gave back the crest's energy after every slow section.</li>
+<li><b>Stall 2, after the desk brake (1.6 m short):</b> braked to 1.8 m/s, the car can climb ~0.17 m. Rule: after a brake or booster the track may only descend until the next drive. Desk 1.2 m → woods 0.9 → 0.8 → lift 0.9.</li>
+<li><b>Stall 3, at the crest (0.09 m short):</b> the chain released 0.3 m below the true crest. Now it carries the car over the top, as on real lifts.</li>
+<li><b>Stall 4, a modelling error (mine):</b> limiting the chain to 1.5 m/s² of net change meant it couldn't hold speed on slopes steeper than ~9°. A chain is a positive drive: a hooked car moves at chain speed, and the limit applies only to how fast a slower car is picked up. Fixed in ride.js (lift uses the pre-step speed); node tests still 6/6.</li>
+<li><b>3.73 G longitudinal spike:</b> the chain grabbed the car instantly. Now picks up at 1.5 m/s² → max |G_long| 0.58.</li>
+<li><b>Lap didn't close (0.36 m/s):</b> the spline peaks ~10 cm before the crest point, so the start (the lift end) was already on the descent. The simulation now starts mid-lift → closure 0.</li>
+<li><b>4.19 G at the drop pull-out</b> (R 3.0 m at 37.6 km/h): G ≈ 1 + v²/(gR) needs R ≳ 4.4 m. Spread the drop and started braking earlier → 3.18 G.</li>
+<li><b>The runner solve hit its search bound:</b> slower real physics lengthened the lap and the solve fell below 2 m/s (walking pace). Trail enlarged to 80.7 m → 2.31 m/s jog; the bisection range is now 1–6 m/s and converges (v·T = trail exactly).</li>
+<li>Banking now comes straight from the physics (angle that zeroes lateral G), clamped to 60° (was 35°) and smoothed.</li>
+<li>Reader: on the pond's north bank, head pointing the way you ride, right side (mug, page hand) toward the coaster. Animated props loop in step with the person (same 10 s clips on idle mixers). Trees are kept 2.5 m from scene origins.</li>
+<li>Visual limit: at ride distance the mug is too small to see in a screenshot; mug-in-hand rests on agent A's numbers (grip offset constant to 6.5e-7 m), not on an image.</li>
+</ul></details>
+<details open><summary>Final ride numbers (debug, removed)</summary><table>
+<tr><th>Check</th><th>Value</th></tr>
+<tr><td>Stall / lap closure / energy ledger error</td><td>none / 0.0 / 2.9e-15</td></tr>
+<tr><td>Lap / runner speed</td><td>34.94 s / 2.31 m/s (8.3 km/h), v·T = 80.709 m = trail</td></tr>
+<tr><td>Speed range / past the desk</td><td>5.9–35.6 km/h / 9.0 km/h (still braking there)</td></tr>
+<tr><td>Energy per lap</td><td>lift +19.85 kJ; brake −17.82; losses −2.08; booster +0.06</td></tr>
+<tr><td>G in the banked cart</td><td>vertical 0.55–3.18, lateral −0.25–0.31, longitudinal −0.54–0.58 (unbanked lateral would be −0.76–2.52)</td></tr>
+<tr><td>Bank range</td><td>−27° to 52°</td></tr>
+<tr><td>Runner vs cart over the booster</td><td>0.12–1.73 m ahead, 2.36–2.88 m aside</td></tr>
+<tr><td>Reading scene</td><td>3.32 m from the track, 0.75 m from the trail centreline (0.2 m past its edge)</td></tr>
+<tr><td>Gaze over a 35 s lap (median error)</td><td>desk 7.4°, climber 4.7°, reader 8.3°, runner 3.9°; max yaw 113°; turn rate ≤ 114.6°/s</td></tr></table></details>
+<details open><summary>Tests run</summary><table>
+<tr><th>Suite</th><th>Result</th><th>Covers</th></tr>
+<tr><td><code>pytest tests</code></td><td>25/25</td><td>avatar clips (+reading), reading props/sync/mug rest/page reset/blanket, run, ascent, cart, trees, shared constants</td></tr>
+<tr><td><code>node --test "tests/*.test.mjs"</code></td><td>6/6</td><td>frictionless energy, ledger closure, brake/booster limits, stall detection, G sanity (straight, dip, banked turn), lap time integral</td></tr></table></details>
+</section>
+
+<hr>
+<section id="t3">
+<h2>Turn 2 · FinrayCubeStack robot cell: real demo replay, calibrated RealSense view</h2>
+<p><img src="2026-10-06-robot-from-coaster.png" style="max-width:32%;border:1px solid var(--line)"> <img src="2026-10-06-realsense-grasp.png" style="max-width:32%;border:1px solid var(--line)"> <img src="2026-10-06-realsense-stacked.png" style="max-width:32%;border:1px solid var(--line)"></p>
+<details open><summary>Decisions (Krishna)</summary><table><tr><th>Fork</th><th>Decision</th></tr>
+<tr><td>Data</td><td>A teleop demo (the stu78 runs on everglades kept only videos: no checkpoints, no trajectories)</td></tr>
+<tr><td>Placement</td><td>Coaster world, behind the desk's monitor ("a robot in front of me"), plus a calibrated camera view</td></tr>
+<tr><td>Camera</td><td>~/calib.txt is T_base_camera (OpenCV axes); intrinsics placeholder = D455 colour (65° vertical)</td></tr>
+<tr><td>Style</td><td>Realistic (PBR) for the robot cell only</td></tr></table></details>
+<details open><summary>What was found on everglades (read-only; nothing modified there)</summary><ul>
+<li>Repo ~/Documents/sim2real/IsaacSimCustom; task FinrayCubeStack (Franka Panda + ENPIRE Fin Ray fingers, Newton). "stu78" = the 78-dim DAgger student recipe; its three runs (dagger 09-04, ftrl 09-05/06) hold only videos/*.mp4.</li>
+<li>Demos: direct/finray_cube_stack/finray_cube_stack_traj_data_calibrated (the env's DEMO_DIR), 116 episodes. Metadata: pose_convention "pos_xyz + quat_xyzw, world frame", dt 1/1200 × 4 substeps = 1/300 s per frame, save_trigger "success".</li>
+<li>Assets: industreal_franka_enpire_finger.urdf (Panda visuals = OBJ, &lt;visual&gt; rpy (π/2,0,0)), enpire_finger.stl (metres) with ENPIRE_MOUNT_POS/QUAT per side, D405 box on the hand (+x), table 1.2×1.0×0.1 (top z 0.135), 4 cm cubes, white target region.</li>
+<li>Copied (scp; md5 of episode52 matches both ends): robot_source/meshes (link0–7, hand OBJ+MTL, enpire_finger.stl), robot_source/demo/episode52.hdf5.</li>
+</ul></details>
+<details open><summary>Crucial / unanticipated</summary><ul>
+<li><b>body_q order is a depth-first walk of the URDF tree, not file order:</b> 0–8 link0..link7, hand (consecutive distances = URDF offsets to ≤2e-7 m over all frames); 9 leftfinger, 10 its tip, 11 rightfinger, 12 its tip, 13 fingertip_centered; 14 table; 15/16 cubes. My first guess (file order) failed (0.066 vs 0.1851 m). Proof: in the hand frame body 9 sits at +y by exactly gripper_joint_q col0 (0.0400→0.0375), and tips are 0.1400 m from their fingers on every frame.</li>
+<li><b>Blender's OBJ importer converts axes by default</b> (forward −Z, up Y), which on top of the URDF's own π/2 would rotate every link twice. Imported with no conversion and the URDF rotation applied; checked via link0's bounds (height 0.14 along +z).</li>
+<li><b>Camera orientation bug (mine):</b> the first RealSense render looked at the sky. I had conjugated the calibration rotation (C·R·Cᵀ) like the links. That's right for links, whose mesh data the exporter also turned by C, but wrong for a camera, whose own axes are OpenCV's. Correct: group·C·R·F (F = π about x, OpenCV → three.js).</li>
+<li>The calibration convention was checked geometrically: as camera-in-base the optical axis hits the table at (0.515, 0.005) (workspace centre 0.585), cubes 8.5°/28° off-axis, image-down points down. Inverted, it would hit 1.27 m off the table.</li>
+<li>Tone mapping (Neutral) for the PBR cell only (toon materials toneMapped:false); scene.environment = RoomEnvironment PMREM; outlines disabled on the robot cell.</li>
+<li>Robot cell included the D405 box visually (in sim it's an opt-in flag). The build-script edit first missed (the reading agent had changed the same line); caught on rebuild.</li>
+</ul></details>
+<details open><summary>Checks</summary><table>
+<tr><th>Check</th><th>Expected</th><th>Got</th></tr>
+<tr><td>Env success test (≤10 mm XY, |dz−4 cm| ≤10 mm, ≤10° to a cube symmetry, held 1 s) over 116 demos</td><td>pass</td><td>116/116; picked episode52 (6.12 s, median length; holds from 5.6 s)</td></tr>
+<tr><td>Export</td><td>30 Hz</td><td>1837 frames @300 Hz → 184 @30 Hz (6.13 s), 13 bodies, 289 KB</td></tr>
+<tr><td>Fin Ray pads vs held red cube (exported meshes + converted poses, as the page does it)</td><td>≈0</td><td>−0.1 mm both fingers, frames 77 and 130; no points inside</td></tr>
+<tr><td>RealSense render (judged by Claude, frames clearly readable)</td><td>workspace in view</td><td>approach / grasp / stacked frames correct after the camera fix</td></tr>
+<tr><td>From the coaster (t=0.2, auto gaze)</td><td>typist + robot</td><td>both in frame</td></tr></table></details>
+<details open><summary>Tests run</summary><table>
+<tr><th>Suite</th><th>Result</th><th>New</th></tr>
+<tr><td><code>pytest tests</code></td><td>30/30</td><td>test_robot_cell.py: replayed bodies are untransformed nodes; demo fps/frames/unit quats; fingers touch the held cube (±2 mm over held frames); calibrated camera's axis hits the target region and is upright; bench height Blender = main.js</td></tr>
+<tr><td><code>node --test "tests/*.test.mjs"</code></td><td>6/6</td><td>unchanged</td></tr></table></details>
+<details><summary>Files</summary><table>
+<tr><td><code>robot_source/</code></td><td>copied meshes + episode52.hdf5 (provenance above)</td></tr>
+<tr><td><code>tools/export_robot_demo.py</code></td><td>hdf5 → web/assets/robot_demo.json (Y-up, 30 Hz)</td></tr>
+<tr><td><code>blender/scene_robot.py</code></td><td>Panda links, ENPIRE fingers, D405, cubes, table, target, bench → robot.glb (166k tris, 3.7 MB)</td></tr>
+<tr><td><code>web/main.js</code></td><td>robot SCENES entry, replay with lerp/slerp + 1.5 s hold, PBR/env map/tone mapping, ?view=realsense[&only]</td></tr>
+<tr><td><code>build.sh</code>, <code>tests/test_robot_cell.py</code></td><td>robot added</td></tr></table></details>
+</section>
+
+<hr>
+<section id="t4">
+<h2>Turn 3 · stu78 policy rollout from the cluster; robot cell restyled and moved</h2>
+<p><img src="2026-10-06-stu78-carry.png" style="max-width:32%;border:1px solid var(--line)"> <img src="2026-10-06-stu78-stacked.png" style="max-width:32%;border:1px solid var(--line)"> <img src="2026-10-06-cell-from-coaster.png" style="max-width:32%;border:1px solid var(--line)"></p>
+<details open><summary>Decisions (Krishna)</summary><table><tr><th>Fork</th><th>Decision</th></tr>
+<tr><td>Policy</td><td>Find stu78 on the CM clusters (via the zsh history and the run logs) and run it</td></tr>
+<tr><td>GPU</td><td>cm006 GPU 6 approved, but it has uncorrected ECC errors → re-asked → cm006 GPU 5, shared with N45</td></tr>
+<tr><td>Aesthetics</td><td>Orange glossy Franka, real wood table, general polish; then: remove the white region, brighter cubes</td></tr>
+<tr><td>Placement</td><td>Separate section, not by the desk</td></tr></table></details>
+<details open><summary>How stu78 was found and run</summary><ul>
+<li>Run logs on everglades: the stu78 DAgger run started on cm010 (09-03), crashed at it 1999 on a full /home (eval 0.87), was resumed on cm006 (r2000); logs live on /vol11/kagaram2 (symlinked); a 09-10 prune kept each run's highest checkpoint.</li>
+<li>Login from everglades' ssh config/zsh history: <code>ssh kagaram2@cm00X.csl.illinois.edu</code>. Found on cm006 /vol11/.../FinrayCubeStack/2026-09-04_15-49-57_finray_dagger_stu78_..._r2000: model_2399 and model_6999 (+ teacher m16650, params/).</li>
+<li>TensorBoard: deterministic OOD eval success 0.883 at 2400, <b>0.897 at 7000</b> (max 0.913, pruned) → used model_6999. Task: HybridEe (env cfg FinrayCubeStackHybridEeEnvCfg restored from the run's env.yaml; rsiP 0, obsV2Ee, 78-dim studentObs).</li>
+<li><b>GPU health:</b> the idle GPUs were idle because they were faulty: cm006 GPU 3 (4) and 6 (1), cm005 GPU 1 (2) uncorrected volatile ECC errors, and Warp read them as 0 GiB. Stopped and asked instead of launching on GPU 6.</li>
+<li>Rollout: a pose-logging COPY of video_rollout.py in /vol11/kagaram2/claude_scratch/stu78_rollout (repo untouched; a diff shows only 3 additions). Patch delivered by piping a local script through both ssh hops on stdin, after triple shell quoting broke.</li>
+<li>Failures along the way: (1) IndexError: the script resolves its logs dir via Path(__file__).parents[6], which fails from the scratch path → copy resolves paths as the original file. (2) A segfault during env construction, not reproduced in an identical foreground run with faulthandler (cause unknown; suspected the backgrounded launch inside a closing ssh session). (3) That run hit my 300 s timeout, but the script's SIGTERM handler saved everything.</li>
+<li>Result: episode 1 succeeded at policy step 410 (20.5 s at 20 Hz); 1105 steps logged with named bodies (/World/envs/env_0/Robot/panda_link0 ... CubeRed, CubeGreen); base at the origin with quat (0,0,0,1) (xyzw). Copied npz + the sim's own mp4 (md5 match) to robot_source/stu78/.</li>
+<li>Export: steps 0–409 only. The env auto-resets inside the success step, so pose 410 already belongs to episode 2 (would be a one-frame teleport).</li>
+</ul></details>
+<details open><summary>Aesthetics + relocation (agent, verified by me) and Krishna's follow-ups</summary><ul>
+<li>Agent: orange clear-coated shells (KHR_materials_clearcoat), black hand and fingers, procedural walnut butcher-block texture (64.6 KB JPEG), bevelled cubes, steel pedestal, floor mat; materials 62→11; cell moved to world (0.4, 0.615, 7.1), yaw −0.962, at the forest edge (closest track pass at ~7.3 km/h, 1.71 m box clearance). 2 new tests (paint has clearcoat; texture embedded and &lt;1 MB).</li>
+<li>The "grey shape" the agent flagged in one coaster frame: from its colour and position, most likely the cart's own seat side. Not confirmed.</li>
+<li>Krishna's follow-up: white target region removed; cubes brighter (linear red (1.0, 0.03, 0.02), green (0.05, 0.90, 0.10)) plus 0.25 self-emission so they stay vivid in shadow.</li>
+</ul></details>
+<details open><summary>Checks and tests</summary><table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr><td>Fin Ray pads vs carried cube, POLICY data (frames 267/276/286)</td><td>−0.1/−0.1, −0.0/−0.0, −0.1/−0.0 mm</td></tr>
+<tr><td>Replay ends stacked (env success geometry)</td><td>pass (new test)</td></tr>
+<tr><td>RealSense frames 6 / 13.8 / 21 s (judged, clearly readable)</td><td>approach, carry, stacked; no white region; bright cubes</td></tr>
+<tr><td><code>pytest tests</code></td><td>33/33 (test_robot_cell: 20 Hz, in-transit held frames, ends-stacked). The first run failed on the sample guard (20 &gt; 20, sized for 30 Hz), not on contact: confirmed from the assertion before changing it.</td></tr>
+<tr><td><code>node --test</code></td><td>6/6</td></tr></table></details>
+</section>
+
+<hr>
+<section id="t5">
+<h2>Turn 4 · Policy replay timed to the robot loop; gaze held on the robot</h2>
+<p><img src="2026-10-06-loop-robot.png" style="max-width:49%;border:1px solid var(--line)"> <img src="2026-10-06-loop-far.png" style="max-width:49%;border:1px solid var(--line)"></p>
+<details open><summary>Decisions (Krishna)</summary><table><tr><th>Fork</th><th>Decision</th></tr>
+<tr><td>Timing</td><td>The policy plays while the cart circles the robot cell</td></tr>
+<tr><td>Woods clash (robot inside the loop on the right, runner and reader on the left)</td><td>Robot the whole loop, with a glance at the runner while passing them</td></tr></table></details>
+<details open><summary>Crucial / unanticipated</summary><ul>
+<li>The cell sits inside the track's loop from the desk brake's end to the lift's foot (lap 2.58 → 24.28 s, 21.7 s), almost exactly the episode's 20.45 s. The window is derived from the existing zones, so there are no new magic numbers.</li>
+<li>Replay is now on the lap clock: waits at frame 0, plays centred in the loop (3.20 → 23.65 s), holds the stack, and resets at mid-lift (28.44 s) with the cell out of view (checked in a screenshot). It pauses and fast-forwards with the ride.</li>
+<li>Gaze inside the loop is scripted (a priority, not the distance blend): the robot hand, or the runner within ±2.5 s of passing them. The two are on opposite sides, so blending would have pointed the view straight ahead at neither. At the 115°/s cap the ~180° swing takes ~1.6 s each way.</li>
+<li>Limitation: from the far side of the loop (~12 m) the robot is centred but small.</li>
+</ul></details>
+<details open><summary>Measurements (real-time lap in headless Chromium; debug removed)</summary><table>
+<tr><th>Check</th><th>Expected</th><th>Got</th></tr>
+<tr><td>Robot hand off-centre during the loop (excluding the glance and its swings, 786 frames)</td><td>small, always in view</td><td>median 2.1°, 90th 5.8°, max 22.6°; within 30°: 100%</td></tr>
+<tr><td>Runner off-centre during the glance core</td><td>small</td><td>median 1.3°</td></tr>
+<tr><td>Replay before its start / at the loop's end</td><td>0 / complete</td><td>0.00 / 20.45 s</td></tr>
+<tr><td>Tests</td><td>all</td><td>pytest 33/33, node 6/6</td></tr></table></details>
+</section>
+
+<hr>
+<section id="t6">
+<h2>Turn 5 · Two-arm reorientation: located, parked</h2>
+<ul>
+<li>Task found on everglades: AllegroKukaTwoArmsLSTM, task/env=reorientation, in ~/Documents/sapg (copies in sapg-exp, sapg-beta, ppo-v2/sapg); success video sapg/videos/two_arms_PPORAgger_tarm_s0_10succ.mp4.</li>
+<li>No collected rollouts or two-arm checkpoints anywhere on everglades (the "rollout*" hits are Codex session logs). The two-arm runs' launch scripts (ops/lab/lab_F301_split_tarm_cm006.sh, lab_F320_..._cm001.sh) write to rahulr12's /vol11 (cm006) and /data11 (cm001) areas. I stopped before reading a collaborator's directories and asked.</li>
+<li>The paper render pipeline (path-traced, ~1.7 s/frame, "throw over two_arms" grid) ran on AWS/cm005; ops/video/render_camera.py records video only, no states.</li>
+<li><b>Krishna:</b> ignore for now; he will provide the rollouts tomorrow.</li>
+</ul>
+</section>
+
+<hr>
+<section id="t7">
+<h2>Turn 6 · Memories saved · IsaacGym humanoid rolled out &amp; verified · Quest hand data checked · humanoid plan</h2>
+<p><b>Crucial / unanticipated:</b> (1) the only trained humanoid is <b>IsaacGym</b> (IsaacGymEnvs <code>Humanoid</code>, MJCF capsule model), not IsaacLab; Krishna approved it. (2) The policy <b>sprints 142 m at ~9 m/s and is airborne 68% of the time</b>, so it is shown on a treadmill (Krishna's choice). (3) The finray teleop recorder saves <b>no Quest hand tracking</b>, so the Quest avatar's hands must be driven from the robot's end-effector path.</p>
+<details open><summary>Memories (rule 16, approved)</summary><ul>
+<li><code>lab-cluster-access</code>, <code>stu78-policy-location</code>, <code>finray-pose-conventions</code> + MEMORY.md index.</li></ul></details>
+<details open><summary>Search: how I found the humanoid</summary><ul>
+<li>GR00T-VisualSim2Real (G1 mimic models) found first; Krishna: not that one.</li>
+<li>No IsaacLab humanoid in any log tree on everglades or cm006. My first search used maxdepth 7, one level short of <code>IsaacLabNewton/logs/&lt;algo&gt;/&lt;Task&gt;</code>, so I re-ran it at depth 10 before concluding.</li>
+<li>Found: <code>/vol11/kagaram2/codes/sapg_exp/train_dir/humanoid/</code>, 5 SAPG/PPO-phase runs (Sep 23). The first <code>nn/</code> I listed was the wrong level; rl_games writes <code>runs/00_&lt;name&gt;/nn/</code>. Chose <code>timeA2AB2x2</code> <code>best</code> (= <code>nn/00_…pth</code>); last checkpoint ep 27000, rew 9164.</li>
+<li>Quest: <code>traj_collection.save_hdf5_trajectory</code> writes only sim state + arm/gripper targets; the 502-byte episode JSONs are metadata. A parallel planning agent is double-checking the Open-Teach components.</li></ul></details>
+<details open><summary>Rollout (GPU approved: cm006 GPU 5, ECC 0, shared)</summary>
+<p>Pose-logging script modelled on sapg's <code>ops/video/render_camera.py</code> (hydra compose in test mode, rl_games player restore, deterministic <code>get_action</code>), with the camera replaced by <code>acquire_rigid_body_state_tensor</code> + refresh after each step. It lives in <code>/vol11/kagaram2/claude_scratch/humanoid/</code>; the repo is untouched (its worktree has uncommitted rl_games trainer edits; the player code I used is unmodified). Overrides match the run's <code>cmd.txt</code> (fixed sigma, expl_type none, use_others_experience none); the <code>phase_*</code> keys only affect training.</p>
+<table><tr><th>Check</th><th>Expected</th><th>Got</th></tr>
+<tr><td>Bodies</td><td>16 MJCF bodies, DFS order</td><td>torso, head, lower_waist, pelvis, R thigh/shin/foot, L …, R upper/lower arm/hand, L …</td></tr>
+<tr><td>Episodes (2200 steps)</td><td>timeouts at 1000 steps</td><td>done at 999 and 1999; returns 10,262 / 10,198; torso z at end 0.93 / 0.94 m</td></tr>
+<tr><td>Reset timing (predicted from code: reset_idx runs the step after done and applies at the next simulate)</td><td>999 last real frame; 1000 continues; 1001 new episode</td><td>1000: +0.155 m (= 9.3 m/s × dt); 1001: jumps to (−0.01, 0, 1.336). <b>Episode 2 = frames 1001–1999.</b></td></tr>
+<tr><td>Quaternion norm</td><td>1</td><td>1.00000 to 1.00000</td></tr>
+<tr><td>Pose = MJCF body frame? (hinge-anchor invariant: R_p<sup>T</sup>(p_c + R_c a − p_p) = pos + R(quat)·a, 15 pairs × 999 frames)</td><td>≈0</td><td><b>max 0.030 mm</b> on all 15 pairs → body frames, xyzw, Z-up</td></tr>
+<tr><td>Speed</td><td>—</td><td>0.2 → 5.1 (1 s) → 7.6 (2 s) → 8.6 m/s (3 s); steady mean 9.22, min 5.17 (a dip), max 9.53</td></tr>
+<tr><td>Gait</td><td>—</td><td>period 24 frames = 0.398 s, 3.46 m per cycle; both feet airborne 68% of frames</td></tr>
+<tr><td>Treadmill-frame extents (root = 24-frame moving average, heading removed)</td><td>fits a belt</td><td>feet along −1.00…+0.44 m, sideways ±0.39; hands sideways to ±0.69 m; heading wanders −4.9…+15.7°</td></tr></table>
+<p>Why the anchor test: a knee/ankle/abdomen joint sits off its body origin (e.g. knee at z +0.02, ankle at +0.08), so "child offset is constant in the parent frame" is false for this model. The hinge anchor is invariant under any hinge angle, so a wrong frame convention would show centimetre errors that grow with the joint angle.</p>
+<p>Files on the laptop: <code>robot_source/humanoid/humanoid_timeA2AB2x2_best_poses.npz</code> (md5 32806ef9…), <code>nv_humanoid.xml</code> (md5 14c571ab…).</p></details>
+<details open><summary>Humanoid decisions (Krishna)</summary><ul><li>Treadmill · full episode (stand → accelerate → sprint → reset out of view) · realistic PBR · its own spot on the track.</li></ul></details>
+<details open><summary>Humanoid implementation plan (awaiting review; no code yet)</summary><ol>
+<li><b>tools/export_humanoid.py</b>: episode 2; root = centred 24-frame moving average of torso xy; heading from its velocity, held until speed &gt; 1 m/s; each body p' = Rz(−ψ)(p − root), q' = q<sub>z</sub>(−ψ)·q; belt distance = cumulative path length; Z-up→Y-up via <code>zup_to_yup</code>; writes <code>web/assets/humanoid_run.json</code> {fps 60.24, 16 bodies, 999 frames, poses, belt}.</li>
+<li><b>shapes.capsule()</b>: a true capsule (a UV sphere's halves pushed apart), since <code>limb()</code> is an ellipsoid.</li>
+<li><b>blender/scene_humanoid.py</b>: parse the MJCF; one node per body at the origin carrying its geoms in body-local coordinates (like the robot cell); PBR via <code>scene_robot.pbr</code>; a treadmill (belt ~2.6 × 1.0 m with UVs along the run, steel frame, front console, no side rails); exports humanoid.glb; added to build.sh.</li>
+<li><b>main.js</b>: <code>robot</code> → a list of replays with per-replay scheduling; belt texture offset = belt[s] mod tile; <code>isRobotCell</code> / RealSense view target robot.glb specifically; new SCENES entry + track section (coordinated with the Quest station).</li>
+<li><b>Tests</b>: export shape/fps; anchor invariant survives the transform; stance feet move with the belt (velocity ≈ −belt speed); feet stay within the belt; glb nodes at the origin, PBR materials.</li></ol></details>
+</section>
+
+<hr>
+<section id="t8">
+<h2>Turn 7–8 · Humanoid treadmill cell + Quest teleop station: built, verified, tested</h2>
+<p><b>Crucial / unanticipated:</b> (1) Krishna gave me full freedom on design calls; each is listed below with its reason. (2) <b>The chain lift is now 1.8 m/s (was 2.5)</b> so the teleop cell gets a full view. The lap is 34.94 → <b>40.73 s</b> and the runner 2.31 → <b>1.98 m/s</b>. (3) The humanoid's feet <b>slide in the sim itself</b> (contact point median 0.6–1.1 m/s while touching the ground), so they slip on the belt too; that's honest data, not an export bug. (4) The plain gaze blend <b>failed</b> for the teleop cell (hand 21–32° off-centre, pulled toward the climber), so it is now scripted. (5) Every avatar's open hand changed slightly (palm + fingers + thumb meshes). Checked at riding distance only.</p>
+<details open><summary>Decisions made (Krishna: "any decisions you want … your freedom")</summary><table>
+<tr><th>Decision</th><th>Why</th></tr>
+<tr><td>Humanoid on the west curve (−17.5, 8), no new slow zone</td><td>The cart already coasts there at 2.3–2.6 m/s. A brake would risk a stall before the lift (arrives at 1.77 m/s) and change the lap.</td></tr>
+<tr><td>Humanoid glance inside the robot loop</td><td>The stu78 cell is 15 m behind you there (140–175° off-axis, &lt;4° tall).</td></tr>
+<tr><td>Focus plan robot → runner → humanoid → robot</td><td>Separate symmetric glances caused a ~150° whip through a 1 s robot gap.</td></tr>
+<tr><td>Humanoid episodes back to back, the first when the gaze turns to it</td><td>The sim has no standing phase (spawns in the air), so holding frame 0 would hover; resets fall while you are far away.</td></tr>
+<tr><td>Belt texture: one mark per 1.2 m</td><td>At 9.2 m/s and 60 fps, 0.3 m stripes are at Nyquist (wagon-wheel). 1.2 m gives 0.13 tile per frame.</td></tr>
+<tr><td>Quest: plan option A′ (west of the lift foot, V_LIFT 1.8)</td><td>The only option giving the 6.1 s demo an uncontested view for one constant. B (east detour) would slow the runner to 1.54 m/s.</td></tr>
+<tr><td>Teleop demo starts when the gaze leaves the stu78 stack (+0.5 s)</td><td>Centring on closest approach played 22.2–28.3 s while the gaze held the robot until 25.5 s, so the grasp was missed.</td></tr>
+<tr><td>Teleop gaze scripted (midpoint of gripper and hand)</td><td>The blend measured 21–32° off-centre.</td></tr>
+<tr><td>Teleop JSON export not in build.sh</td><td>The clip is baked from the committed JSON; <code>test_right_wrist_follows_the_gripper</code> fails if they diverge.</td></tr>
+<tr><td>Replay timing extracted to <code>web/replay.js</code></td><td>Three schedules now; unit-tested core logic.</td></tr></table></details>
+<details open><summary>How the humanoid export was verified (and what nearly misled me)</summary><ul>
+<li>The treadmill frame subtracts the torso path averaged over one 24-frame gait cycle and turns by minus its heading; the heading is held until 1 m/s (otherwise 174°/s spikes at the standing start).</li>
+<li>The obvious test, "stance feet move with the belt", gave residuals up to 1.6 m/s. Two causes: the foot <i>origin</i> rolls around the contact point, and, decisively, the contact point slides <b>in the raw sim data</b> (gap &lt; 0: right median 1.1, left 0.6 m/s; only 10–21% of contact frames &lt; 0.3 m/s).</li>
+<li>So the committed test checks what the transform must guarantee instead: map each frame's ground point into the next frame and it sits exactly the belt travel behind (along &lt; 1 mm, sideways &lt; 2 mm per frame; the largest sideways ~1.1 mm is in frames 0–3, where the heading is held).</li>
+<li>Belt UVs were initially the cube's default layout. <code>uv_layers.new()</code> adds a second layer, which isn't the one exported; fixed by writing the active layer (as <code>top_uv</code> does).</li></ul></details>
+<details open><summary>Measurements (real-time headless runs; debug hooks stripped afterwards)</summary><table>
+<tr><th>Check</th><th>Expected</th><th>Got</th></tr>
+<tr><td>Ride with V_LIFT 1.8 (matches the planning agent's replica)</td><td>lap 40.73, runner 1.98</td><td>40.73 s, 1.982 m/s, slowest 1.34 m/s, no stall</td></tr>
+<tr><td>Humanoid gaze, |t − pass| &lt; 1 s</td><td>centred</td><td>median 3.0°, max 7.9° (centred &lt;10° for ±2.5 s)</td></tr>
+<tr><td>Teleop gaze, 27.0–32.0 s</td><td>centred</td><td>gripper 2.7–4.5°, hand 2.8–12°</td></tr>
+<tr><td>stu78 gaze at its stack (24.98 s) / until release</td><td>centred</td><td>5.5° / 1.0°</td></tr>
+<tr><td>Teleop replay start / grasp</td><td>25.48 s / after the swing</td><td>played 0.01 at 25.50; grasp 27.1–27.8 s, swing done by ~27.0 s</td></tr>
+<tr><td>Belt scroll direction</td><td>marks move away from the console</td><td>~45–50 px back in 0.03 s (≈0.26 m vs 0.28 m predicted)</td></tr>
+<tr><td>Humanoid GLB vs MJCF</td><td>nodes at origin, bounds = geoms</td><td>16/16 at origin; bounds ≤ 0.66 mm (sphere facets)</td></tr>
+<tr><td>stu78 JSON after exporter change</td><td>byte-identical</td><td>md5 ecd31a16… before = after</td></tr>
+<tr><td>Avatar fork: old clips, wrist tracking, grip at flips</td><td>identical / exact / 0.6, 0.4</td><td>204 channels Δ = 0 / 1.2e-7 m / 0.648, 0.401</td></tr>
+<tr><td>Page load</td><td>no errors; robot.glb fetched once</td><td>none; one GET</td></tr></table></details>
+<details open><summary>Screenshots I judged (readable)</summary><ul>
+<li>Treadmill at the pass: humanoid mid-sprint, belt marks, console; a second frame 0.03 s later shows the marks moving backward.</li>
+<li>Teleop at the grasp (27.6 s) and the transport (29.6 s): avatar in a white headset beside the orange Franka, right hand forward at gripper height; the climber and the treadmill are visible in context.</li>
+<li>Desk (1.0 s): typing avatar with no headset. Climber (33 s) hands on holds; reader (13 s) hands on the book at ~5 m. Fine finger detail is not judgeable at riding distance.</li></ul></details>
+<details open><summary>Tests (all committed in tests/; not git-committed)</summary><ul>
+<li><b>test_humanoid.py</b> (8): whole-episode slice (reset timing), MJCF body list, rigid yaw-only transform, belt = ground travel, feet stay on the belt, nodes at the origin shaped like the MJCF, belt UVs in tiles, page constants (BELT_TOP, BELT_TILE).</li>
+<li><b>test_teleop.py</b> (fork, 4): the wrist follows the gripper within 2 mm, the fist closes between the commands (left never curls), the arm stays within 0.97 reach, the feet stay planted.</li>
+<li><b>test_avatar_glb.py</b> (fork, extended): teleop clip and duration, finger bones and parents, old clips' fingers straight, headset on the head.</li>
+<li><b>replay.test.mjs</b> (3): once-per-lap (wait / play / hold / reset), across the lap wrap, back-to-back with the first-frame hold.</li>
+<li>Totals: pytest <b>50/50</b>, node <b>9/9</b>.</li></ul></details>
+<details><summary>Files</summary><ul>
+<li>New: tools/export_humanoid.py, blender/scene_humanoid.py, blender/scene_teleop.py (fork), web/replay.js, tests/test_humanoid.py, tests/test_teleop.py (fork), tests/replay.test.mjs, web/assets/{humanoid.glb, humanoid_run.json, teleop_demo.json}, robot_source/humanoid/{npz, nv_humanoid.xml}.</li>
+<li>Changed: blender/shapes.py (capsule), blender/avatar.py + build_avatar.py (fork), tools/export_robot_demo.py (out path, grip_command), web/main.js, build.sh (+scene_humanoid), web/assets/avatar.glb (528 → 861 KB).</li></ul></details>
+</section>
+
+<hr>
+<div class="open"><b>🔴 OPEN ITEMS</b>
+<ul>
+<li>Krishna to look: does the slower lift and the slower runner (1.98 m/s, stride cadence 76% of design) read OK?</li>
+<li>Humanoid: with the 40.7 s lap, 7.6 s of the spawn-pose hover falls at 8.4–15.9 s, seen from 15–20 m.</li>
+<li>Proposed memory: the IsaacGym humanoid's location (cm006 sapg_exp train_dir/humanoid, best = timeA2AB2x2) and the pose-log recipe.</li>
+<li>Two-arm reorientation: parked until Krishna provides the rollouts.</li>
+<li>Krishna: a real RealSense frame + intrinsics to tune <code>?view=realsense&amp;only</code>.</li>
+<li>Faulty GPUs to report: cm006 GPU 3 and 6, cm005 GPU 1 (uncorrected ECC).</li>
+<li>Cluster scratch in place: /vol11/kagaram2/claude_scratch/{stu78_rollout,humanoid}.</li>
+</ul></div>
+</body></html>

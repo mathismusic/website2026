@@ -556,3 +556,46 @@ a.pagination-item:hover {
 .layout-reverse.sidebar-overlay #sidebar-checkbox:checked ~ .sidebar {
   box-shadow: -.25rem 0 .5rem rgba(0,0,0,.1);
 }
+
+/* About header, after jonbarron.info: bio left, circular photo right; photo on top on phones */
+.bio {
+  display: flex;
+  align-items: center;
+}
+.bio-text {
+  width: 63%;
+  padding-right: 2.5%;
+}
+.bio-photo {
+  width: 37%;
+  padding-left: 2.5%;
+}
+/* The source photo is 3:4, so crop it square for a true circle */
+.bio-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: 50% 30%;
+  border-radius: 50%;
+}
+.bio-photo .social-icons {
+  margin: 0.8rem 0 0;
+}
+@media (max-width: 640px) {
+  .bio {
+    flex-direction: column-reverse;
+  }
+  .bio-text,
+  .bio-photo {
+    width: 100%;
+    padding: 0;
+  }
+  .bio-photo img {
+    width: 148px;
+    margin: 0 auto;
+  }
+  .bio-photo .social-icons {
+    margin: 0.8rem 0 1rem;
+  }
+}

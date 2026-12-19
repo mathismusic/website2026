@@ -4,7 +4,7 @@ title: "The theory of deep learning: how"
 mathjax: true
 ---
 
-*This is part two. [Part one]({% post_url 2026-08-12-deep-learning-theory-why %}) argued that deep learning needs a mathematical theory.*
+*This is part two. [Part one]({% post_url 2026-08-12-deep-learning-theory-why %}) is here.*
 
 We shall now explore some of the most interesting and promising directions in learning mechanics today. It's fun, I promise.
 
