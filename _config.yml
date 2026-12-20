@@ -21,6 +21,7 @@ plugins:
 
 # day-in-the-life: only web/ is served; the rest is source material for it
 exclude:
+  - claude_log
   - day-in-the-life/blender
   - day-in-the-life/robot_source
   - day-in-the-life/tests
