@@ -22,9 +22,9 @@ SPEED = CYCLE_DIST / (RUN_FRAMES * DT)
 TOE_Z = AVATAR["TOE_HEIGHT"]  # toe tip height when planted (the shoe sole on the ground)
 # Fingerprints of the other clips' keys: work on the run must not change them. Re-pinned 2026-12-20 for the realistic
 # 1.83 m body (every bone length changed, all clips re-solved) and its separate finger chains (new channels); typing
-# again for the lap-long, plan-driven typing clip (tests/test_typing_clip.py). Their contacts are checked in their own
-# tests.
-OTHER_CLIPS = {"typing": "8b3aa37e95b6d544", "ascent": "0afdac0e41e5b140",
+# again for the lap-long, plan-driven typing clip (tests/test_typing_clip.py), and again when the desk caption it types
+# changed. Their contacts are checked in their own tests.
+OTHER_CLIPS = {"typing": "f723a4b65091374a", "ascent": "0afdac0e41e5b140",
                "reading": "de42fac6cc8eab4b", "teleop": "97d81ebed6bd73d4"}
 
 

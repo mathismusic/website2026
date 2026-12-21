@@ -2,57 +2,50 @@
 // Keys are the scene ids in main.js (SCENES[].id), plus the runner and the cart you ride in.
 export const CAPTIONS = {
   desk: {
-    title: 'The desk',
-    text: "Where most days actually happen: code, papers, and a training curve I'm pretending not to watch. RL rewards patience more than typing speed.",
+    title: "My desk",
+    text: "I pretend not to watch wandb obsessively. Most work done between 6pm and 6am.",
   },
   boulder: {
-    title: 'Bouldering',
-    text: 'Problem-solving with my hands instead of my head, and like research, staring at the wall only gets you so far.',
+    title: "Bouldering/Climbing",
+    text: "Another fun but infrequent hobby. I like to think of it as SAT-solving with hands and legs (with pull-up based scamming commonly practiced). I also like it for its intensity, especially when it is risky in the wild and everything else disappears except the climb at hand.",
   },
   reading: {
-    title: 'Reading by the pond',
-    text: 'Asimov builds worlds out of rules; Christie hides the answer in plain sight. Both feel a little like math to me.',
+    title: "Book time",
+    text: "My favorite pastime until soph year of high school. Intermittent now ~5-10/year.",
   },
   runner: {
-    title: 'A run in the woods',
-    text: 'Runs are where tangled ideas untangle. The bug usually becomes obvious somewhere in the middle.',
+    title: "Running",
+    text: "I love running to clear my head. Especially to doo-pop and headbanger music.",
+    more: "Just ran my first under-6-minute mile recently! Still training to run a half-marathon tho ugh.",
   },
   press: {
-    title: 'Stacking with 16 glimpses',
-    text: "With only 16 noisy glimpses of the cubes, this policy stopped aiming: it slides red into green's side and lets contact do the alignment.",
-    more: 'In 256 test episodes, 91% of presses succeeded against 67% of direct lifts, taking about the same time. ' +
-      'Replayed from the simulator: a Franka Panda with Fin Ray fingers, policy N484, one pose per 50 ms control step.',
+    title: "Interesting cube stacking policy",
+    text: "No reward tuning. Just turned noise up. The policy slides red into green’s side and lets contact do the alignment.",
   },
   humanoid: {
-    title: 'A humanoid that only sprints',
-    text: 'A SAPG humanoid sprinting at 9 m/s. It never learned to walk, only to run, which says something about reward functions.',
-    more: 'IsaacGym, trained with SAPG; both feet are off the ground 68% of the time, so it runs on a treadmill here. ' +
-      'Its feet slip a little: that is in the simulation too.',
+    title: "Humanoid running",
+    text: "Just for comic effect after seeing the hilarious humanoid 100m races.",
   },
   pour: {
-    title: 'Pouring, glimpse by glimpse',
-    text: 'Two arms pour 100 mL from a beaker into a test tube, seeing the vessels only through noisy glimpses.',
-    more: 'When every glimpse costs, the policy buys just two: one under a second before the pour and one as the water starts to flow. ' +
-      'Given 16 free it takes about 14, mostly during the pour. Both fill the tube from all 25 starts in about the same time.',
+    title: "Robust beaker-test-tube pouring",
+    text: "This policy can pour just the same way we pour in a dark room! With very coarse position estimates, the policy learns to use the rims and contact to ensure nothing will spill before contact starts. No reward tuning etc.",
   },
   twoarm: {
-    title: 'Tossing the stick',
-    text: 'Two arms with dexterous hands turn a 20 cm stick into one target pose after another, tossing it from hand to hand.',
-    more: 'Each target is matched to within 1.5 cm, and targets jump between the two sides, so the stick flies across 31 times ' +
-      'in 29 s (50 targets). Nobody asked it to throw. The policy is PPO trained with RAgger, from our paper.',
+    title: "RAgger, ICLR 2027",
+    text: "We found an incredibly simple way to make PPO extremely good at many hard dexterous tasks (from DexPBT), one of which is the infamous two-arm reorientation problem. Enjoy the policy rollouts below trained with our method, RAgger. Paper will be up soon!",
+    more: "The goal is to in-hand re-orient an object within a workspace repeatedly (up to 50 times per episode), often involving co-ordination between robots to get the object to near the target (targets can be close to either robot). RAgger is able to get to 44+ times, a first for on-policy RL!",
   },
   piano: {
-    title: 'At the piano',
-    text: "When I'm not training policies, I'm at a piano. These keys replay my playing of \u201cOn My Way\u201d in a hotel lobby.",
-    more: 'Transcribed from my phone video with a piano-transcription model (Kong et al. 2021), keeping the notes the recording ' +
-      'preserves. Tap the speaker at the bottom right to hear it.',
+    title: "My favorite hobby",
+    text: "I’ve been playing for nearly 13 years now. I consider myself a play-by-ear + improvise person though I believe it was born mostly out of being impatient to play something nice without having to sight-read and practice.",
+    more: "The audio is me improvising the chorus of “On My Way” at The Westin, Powai",
   },
   teleop: {
-    title: 'Teleoperation',
-    text: 'Me in a Quest headset, collecting demonstrations. Each one is a few minutes of my life the robot gets to learn from.',
+    title: "Collecting demonstrations in sim",
+    text: "Pre-Claude era, we wrote a bunch of Unity apps to reconstruct and sync our simulation in VR, allowing us to collect lots and lots of demos. (huge time-sink tho lol)",
   },
   cart: {
-    title: 'The ride',
-    text: 'Grad school, roughly: long slow climbs, sudden drops. The physics is real (gravity, drag and friction, simulated every frame).',
+    title: "The ride",
+    text: "Grad school is one heck of a ride, innit. Also I (still) love building impractically large K’nex roller coasters.",
   },
 };
