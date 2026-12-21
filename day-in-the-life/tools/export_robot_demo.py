@@ -1,10 +1,11 @@
 """Convert a FinrayCubeStack trajectory into the replay file the page plays (web/assets/robot_demo.json).
 
-Two sources:
-  python tools/export_robot_demo.py robot_source/stu78/stu78_m6999_poses.npz   # the policy rollout (default)
+Sources:
+  python tools/export_robot_demo.py robot_source/cube_press_b16/cube_press_b16_N484.npz   # the press policy (default)
+  python tools/export_robot_demo.py robot_source/stu78/stu78_m6999_poses.npz   # the stu78 policy rollout
   python tools/export_robot_demo.py robot_source/demo/episode52.hdf5 web/assets/teleop_demo.json   # the teleop demo
 
-Both store every body's world pose as pos_xyz + quat_xyzw in Newton's Z-up world. The page is Y-up, so
+All store every body's world pose as pos_xyz + quat_xyzw in a Z-up world. The page is Y-up, so
 poses are converted with C = a -90 deg rotation about x: (x, y, z) -> (x, z, -y); a quaternion's vector
 part transforms the same way and its scalar part is unchanged.
 """
@@ -52,8 +53,37 @@ def from_rollout(path):
     return d["body_q"][start:end][:, index], 1 / float(d["step_dt"]), f"{Path(path).name} steps {start}-{end - 1} (stu78 policy rollout)", {}
 
 
+# The press policy's sim (Isaac Lab, FinrayCubeStack "aftersysid") mounts each Fin Ray finger 3.351 mm further
+# out along the finger's y axis than robot.glb's ENPIRE mount (measured from the two mesh sets in their body
+# frames; every other link agrees to 0.1 mm). Moving the finger bodies outward puts robot.glb's pads where
+# that sim's pads were.
+PRESS_FINGER_SHIFT = {"panda_leftfinger": 0.003351, "panda_rightfinger": -0.003351}
+
+
+def from_cube_press(path, episode=103):
+    """The B=16 press policy's eval (robot_source/cube_press_b16): one featured episode, one row per policy
+    step (20 Hz), row k = the state before step k's action; the last row is already stacked."""
+    d = np.load(path)
+    names = [{"red_cube": "cube_red", "green_cube": "cube_green"}.get(str(n), str(n)) for n in d["body_names"]]
+    start, length = int(d["ep_start"][episode]), int(d["ep_len"][episode])
+    body_q = d["poses"][start:start + length][:, [names.index(n) for n in NAMES]].astype(np.float64)
+    for name, shift in PRESS_FINGER_SHIFT.items():
+        b = NAMES.index(name)
+        x, y, z, w = np.moveaxis(body_q[:, b, 3:], -1, 0)
+        finger_y = np.stack([2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)], axis=-1)
+        body_q[:, b, :3] += shift * finger_y
+    # The part worth watching: the red cube's transit, from first moving 3 cm until it rests on the green one.
+    red, green = body_q[:, NAMES.index("cube_red"), :3], body_q[:, NAMES.index("cube_green"), :3]
+    moved = np.flatnonzero(np.linalg.norm(red - red[0], axis=1) > 0.03)[0]
+    stacked = np.flatnonzero(np.linalg.norm(red - green - [0, 0, 0.04], axis=1) < 0.01)[0]
+    dt = float(d["dt"])
+    return body_q, 1 / dt, f"{Path(path).name} episode {episode} ({d['outcome'][episode]}, {d['strategy'][episode]})", {
+        "transit": [round(moved * dt, 3), round(stacked * dt, 3)]}
+
+
 def main(path, out_path=OUT):
-    body_q, fps, source, extra = from_teleop(path) if path.endswith(".hdf5") else from_rollout(path)
+    body_q, fps, source, extra = (from_teleop(path) if path.endswith(".hdf5")
+                                  else from_cube_press(path) if "cube_press" in path else from_rollout(path))
     poses = zup_to_yup(body_q)
     out = {"source": source, "fps": fps, "bodies": NAMES, "frames": len(poses),
            "poses": np.round(poses, 5).reshape(len(poses), -1).tolist(), **extra}  # poses: [frame][body * 7]
@@ -64,4 +94,4 @@ def main(path, out_path=OUT):
 
 
 if __name__ == "__main__":
-    main(*(sys.argv[1:] or ["robot_source/stu78/stu78_m6999_poses.npz"]))
+    main(*(sys.argv[1:] or ["robot_source/cube_press_b16/cube_press_b16_N484.npz"]))

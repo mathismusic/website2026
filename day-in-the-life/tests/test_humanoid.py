@@ -143,6 +143,6 @@ def test_belt_uv_runs_in_tiles_along_the_belt(glb):
 
 def test_page_constants_match_the_model():
     page = (ROOT / "web" / "main.js").read_text()
-    entry = re.search(r"\{ file: 'humanoid\.glb'.*?position: \[([^\]]+)\]", page).group(1)
+    entry = re.search(r"file: 'humanoid\.glb'.*?position: \[([^\]]+)\]", page).group(1)
     assert float(entry.split(",")[1]) == constant("blender/scene_humanoid.py", "BELT_TOP")
     assert float(re.search(r"BELT_TILE = ([0-9.]+)", page).group(1)) == constant("blender/scene_humanoid.py", "TILE")

@@ -124,7 +124,7 @@ def teleop_pose(t):
              "leftArm": (left_wrist + avatar.HAND * left_dir, left_dir, Vector((-1, 0.3, 0)))}
     foot_dir = Vector((0.12, 0, -0.03)).normalized()
     for side, dy in (("right", -0.12), ("left", 0.12)):
-        ankle = Vector((FEET[0], FEET[1] + dy, FLOOR + 0.07))
+        ankle = Vector((FEET[0], FEET[1] + dy, FLOOR + avatar.ANKLE))
         limbs[side + "Leg"] = (ankle + avatar.FOOT * foot_dir, foot_dir, Vector((1, dy, 0)))
     return {"hips": hips,
             "trunk": {"hips": (UP, FACE), "spine": (lean, FACE), "chest": (lean, FACE), "neck": (lean, FACE), "head": head},

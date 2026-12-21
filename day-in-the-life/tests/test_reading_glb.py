@@ -2,7 +2,8 @@
 import numpy as np
 import pytest
 
-from gltf_utils import channel_keys, clip, duration, joint_positions, load, loop_closed, nodes_by_name, read
+from gltf_utils import (channel_keys, clip, duration, joint_positions, load, loop_closed, nodes_by_name, read,
+                        skin_vertices, skinned_meshes, world_matrices)
 
 KEYS = 241  # 240-frame loop + closing frame
 BLANKET_TOP = 0.01
@@ -65,3 +66,16 @@ def test_no_joint_below_the_blanket(avatar):
     lowest = min(p[1] for k in range(0, KEYS, 4)
                  for name, p in joint_positions(avatar, "reading", k).items() if name[0].islower())
     assert lowest > BLANKET_TOP
+
+
+def test_reader_lies_on_the_blanket(avatar):
+    """Mesh contact through the clip: no vertex of any part goes through the blanket, and the trousers (pelvis and
+    legs) lie on it."""
+    parts = list(skinned_meshes(avatar))
+    lowest, trousers = [], []
+    for k in range(0, KEYS, 8):
+        m = world_matrices(avatar, "reading", k)
+        lowest.append(min(skin_vertices(avatar, n, mats=m)[:, 1].min() for n in parts))
+        trousers.append(skin_vertices(avatar, "Outfit", mats=m)[:, 1].min())
+    assert min(lowest) >= BLANKET_TOP - 0.003
+    assert max(trousers) <= BLANKET_TOP + 0.01

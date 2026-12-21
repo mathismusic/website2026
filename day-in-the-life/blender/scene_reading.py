@@ -22,12 +22,12 @@ from shapes import PALETTE, box, cylinder
 
 READING_FRAMES = 240  # 10 s loop
 BLANKET_TOP = 0.01
-# Prone, the pelvis's 0.14 m front-back radius is vertical, so this rests it on the blanket.
-HIPS = Vector((0, 0, 0.165))
-TRUNK_PITCH = {"hips": 0, "spine": 15, "chest": 25, "neck": 45}  # degrees above horizontal
+TRUNK_PITCH = {"hips": 0, "spine": 20, "chest": 38, "neck": 45}  # degrees above horizontal: shoulders high enough for the
+# upper arms to stand on the elbows (shoulders ~ BLANKET_TOP + elbow radius + upper arm above the blanket)
 HEAD_READ, HEAD_SIP = 25, 45  # head pitch: looking down at the book / tipped back to sip
 
 BOOK = Vector((0, 0.68, 0))  # spine of the open book, on the blanket
+READ_GAP = 0.094  # the lips this far behind the book's spine while reading
 PAGE_W, PAGE_D = 0.145, 0.205
 HINGE = BOOK + Vector((0, 0, 0.036))  # the turning page lies on top of the right half
 RELEASE = math.radians(-110)  # the hand lets go here; the page falls flat on its own
@@ -40,11 +40,13 @@ PINCH_DIR = Vector((-0.6, 0, -0.8))     # fingers down onto the page's outer edg
 ARM_POLE = Vector((0.4, -0.3, -1))      # elbows out and down onto the blanket
 MUG_REST = Vector((0.27, 0.62, BLANKET_TOP + 0.045))  # mug centre
 GRIP_DIR = Vector((-1, 1, 0)).normalized()  # fingers wrap the mug from its back-right
-GRIP = 0.05 * GRIP_DIR                       # mug centre relative to the hand tip while held
+GRIP = 0.05 * GRIP_DIR - Vector((0, 0, 0.02))  # mug centre relative to the hand tip while held: the hand round the
+# mug's upper half, so the edge of the (thumb-up) hand stays off the blanket
+PALM_DOWN = Vector((0, 0, -1))
+MUG_PALM = Vector((-1, -1, 0)).normalized()  # the right palm on the mug's back-right, thumb up
 MUG_TILT = math.radians(35)                  # rim toward the face while sipping
-TOE = Vector((0.12, -0.85, 0.03))
-FOOT_DOWN = Vector((0, -0.35, -0.94)).normalized()  # toes pointed, resting on the blanket
 KNEE_POLE = Vector((0, 0, -1))
+ANKLE_UP = 0.075                             # ankle joints above the blanket, the shins lying on it
 
 PALETTE.update({"blanket": (0.80, 0.40, 0.33), "cover": (0.45, 0.20, 0.18), "paper": (0.96, 0.94, 0.86),
                 "mug": (0.95, 0.93, 0.85), "coffee": (0.30, 0.18, 0.10)})
@@ -69,12 +71,28 @@ def head_pitch(t):
     return HEAD_READ + (HEAD_SIP - HEAD_READ) * (ramp(t, 0.58, 0.64) - ramp(t, 0.72, 0.78))
 
 
-def mouth(deg):
-    head = HIPS.copy()
+def lips_offset(deg):
+    """The lips relative to the hips joint, the head pitched `deg`."""
+    head = Vector()
     for name, length in avatar.TRUNK[:4]:
         head += length * prone(TRUNK_PITCH[name])[0]
     d, f = prone(deg)
-    return head + 0.07 * d + 0.15 * f
+    return head + avatar.MOUTH.z * d + avatar.MOUTH.y * f
+
+
+# The pelvis rests on the blanket, placed so the lips are READ_GAP behind the book while reading.
+HIPS = Vector((0, BOOK.y - READ_GAP - lips_offset(HEAD_READ).y, BLANKET_TOP + avatar.PRONE_DEPTH))
+# Legs straight back (knees just soft, so they bend down onto the blanket, not up), toes pointed and resting on it.
+_hip = HIPS + avatar.side_vec("right", avatar.HIP_JOINT)
+_drop = BLANKET_TOP + ANKLE_UP - _hip.z
+ANKLE = _hip + Vector((0.01, -math.sqrt((0.997 * (avatar.UPPER_LEG + avatar.LOWER_LEG)) ** 2 - 0.01 ** 2 - _drop ** 2), _drop))
+_s = (ANKLE_UP - avatar.TOE_HEIGHT) / avatar.FOOT
+FOOT_DOWN = Vector((0, -math.sqrt(1 - _s * _s), -_s))
+TOE = ANKLE + avatar.FOOT * FOOT_DOWN
+
+
+def mouth(deg):
+    return HIPS + lips_offset(deg)
 
 
 MUG_SIP = mouth(HEAD_SIP) + 0.05 * prone(HEAD_SIP)[1]  # just in front of the lips
@@ -144,21 +162,28 @@ def right_hand(t):
     return rest
 
 
+def right_palm(t):
+    """Palm down on the book (resting, turning the page), turned to the mug's side, thumb up, while holding it."""
+    holding = ramp(t, 0.50, 0.56) - ramp(t, 0.80, 0.86)
+    return PALM_DOWN.lerp(MUG_PALM, holding).normalized()
+
+
 def reading_pose(t):
     trunk = {name: prone(deg) for name, deg in TRUNK_PITCH.items()}
     trunk["head"] = prone(head_pitch(t))
     left = lambda v: avatar.side_vec("left", v)
     tip, tip_dir = right_hand(t)
     return {"hips": HIPS, "trunk": trunk, "limbs": {
-        "rightArm": (tip, tip_dir, ARM_POLE),
-        "leftArm": (left(REST_TIP), REST_DIR, left(ARM_POLE)),
+        "rightArm": (tip, tip_dir, ARM_POLE, right_palm(t)),
+        "leftArm": (left(REST_TIP), REST_DIR, left(ARM_POLE), PALM_DOWN),
         "rightLeg": (TOE, FOOT_DOWN, KNEE_POLE),
         "leftLeg": (left(TOE), FOOT_DOWN, KNEE_POLE),
     }}
 
 
 def build_props():
-    box("Blanket", (0, -0.025, BLANKET_TOP / 2), (1.30, 1.95, BLANKET_TOP), "blanket")
+    back = TOE.y - 0.10  # the blanket reaches 10 cm past the toes; its head end stays at y = 0.95, past the book
+    box("Blanket", (0, (0.95 + back) / 2, BLANKET_TOP / 2), (1.30, 0.95 - back, BLANKET_TOP), "blanket")
     box("BookCover", BOOK + Vector((0, 0, 0.013)), (0.31, 0.225, 0.006), "cover")
     for side in (-1, 1):
         box(f"BookHalf{'LR'[side > 0]}", BOOK + Vector((side * PAGE_W / 2, 0, 0.026)), (PAGE_W, 0.21, 0.02), "paper")

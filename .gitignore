@@ -44,3 +44,10 @@ bower_components
 
 # Claude working logs (local only)
 claude_log/
+
+# Python bytecode
+__pycache__/
+
+# day-in-the-life: cluster videos and rendered replay pages (large; the build reads only the .npz data)
+day-in-the-life/robot_source/**/*.mp4
+day-in-the-life/robot_source/**/replay_featured.html

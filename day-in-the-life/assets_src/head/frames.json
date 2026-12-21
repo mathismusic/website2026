@@ -1,0 +1,119 @@
+{
+ "video": "656670fa-IMG_4849.mov",
+ "size": [
+  1080,
+  1920
+ ],
+ "chosen": [
+  {
+   "frame": 14,
+   "role": "front",
+   "rank": 0,
+   "yaw": -0.3,
+   "pitch": -2.9,
+   "smile": 0.185,
+   "jaw": 0.001,
+   "sharpness": 74.1
+  },
+  {
+   "frame": 11,
+   "role": "front",
+   "rank": 1,
+   "yaw": 4.7,
+   "pitch": -4.3,
+   "smile": 0.106,
+   "jaw": 0.002,
+   "sharpness": 93.4
+  },
+  {
+   "frame": 127,
+   "role": "front",
+   "rank": 2,
+   "yaw": -2.8,
+   "pitch": -2.3,
+   "smile": 0.172,
+   "jaw": 0.002,
+   "sharpness": 51.6
+  },
+  {
+   "frame": 54,
+   "role": "left34",
+   "rank": 0,
+   "yaw": -32.7,
+   "pitch": -4.5,
+   "smile": 0.233,
+   "jaw": 0.0,
+   "sharpness": 135.9
+  },
+  {
+   "frame": 30,
+   "role": "left34",
+   "rank": 1,
+   "yaw": -28.8,
+   "pitch": -6.1,
+   "smile": 0.249,
+   "jaw": 0.001,
+   "sharpness": 102.0
+  },
+  {
+   "frame": 49,
+   "role": "left34",
+   "rank": 2,
+   "yaw": -35.0,
+   "pitch": -4.8,
+   "smile": 0.235,
+   "jaw": 0.0,
+   "sharpness": 164.2
+  },
+  {
+   "frame": 0,
+   "role": "right34",
+   "rank": 0,
+   "yaw": 20.3,
+   "pitch": -11.0,
+   "smile": 0.115,
+   "jaw": 0.001,
+   "sharpness": 110.1
+  },
+  {
+   "frame": 3,
+   "role": "right34",
+   "rank": 1,
+   "yaw": 16.7,
+   "pitch": -9.7,
+   "smile": 0.102,
+   "jaw": 0.001,
+   "sharpness": 87.1
+  },
+  {
+   "frame": 82,
+   "role": "down",
+   "rank": 0,
+   "yaw": 0.4,
+   "pitch": 23.0,
+   "smile": 0.127,
+   "jaw": 0.013,
+   "sharpness": 40.8
+  },
+  {
+   "frame": 76,
+   "role": "down",
+   "rank": 1,
+   "yaw": -2.9,
+   "pitch": 16.3,
+   "smile": 0.207,
+   "jaw": 0.007,
+   "sharpness": 48.8
+  },
+  {
+   "frame": 113,
+   "role": "down",
+   "rank": 2,
+   "yaw": 4.4,
+   "pitch": 22.4,
+   "smile": 0.052,
+   "jaw": 0.008,
+   "sharpness": 50.7
+  }
+ ]
+}

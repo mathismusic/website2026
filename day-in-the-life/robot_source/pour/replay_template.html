@@ -1,0 +1,145 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pour Replay</title>
+<style>
+  :root { --bg: #f3f4f1; --ink: #1c1f23; --ink-2: #596069; --line: #d3d6d0; --panel: #ffffff; --sky: #dfe4ea; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #15171a; --ink: #e7e8e4; --ink-2: #a2a8b0; --line: #33373d; --panel: #1e2125; --sky: #2a2f36; color-scheme: dark; } }
+  :root[data-theme="dark"] { --bg: #15171a; --ink: #e7e8e4; --ink-2: #a2a8b0; --line: #33373d; --panel: #1e2125; --sky: #2a2f36; color-scheme: dark; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+  .wrap { padding-block: 12px; padding-inline: 16px; display: grid; gap: 8px; max-width: 1200px; margin: 0 auto; }
+  #view { width: 100%; aspect-ratio: 16 / 9; max-width: 100%; border: 1px solid var(--line); background: var(--panel); }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  input[type=range] { flex: 1 1 240px; min-width: 0; }
+  .mono { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  body.still .wrap { padding: 0; max-width: none; } body.still .bar { display: none; } body.still #view { border: 0; aspect-ratio: auto; }
+</style>
+<div class="wrap">
+  <div class="bar"><select id="ep"></select><button id="play">Pause</button><label><input id="ghost" type="checkbox" checked> glimpses</label>
+    <input id="k" type="range" min="0" value="0"><span id="stamp" class="mono"></span></div>
+  <canvas id="view"></canvas>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const D = /*DATA*/null;
+const Q = D.mesh_q;  // metres per int16 vertex step
+const bytes = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+const f32 = s => new Float32Array(bytes(s).buffer);
+const qs = new URLSearchParams(location.search);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+const canvas = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.localClippingEnabled = true;  // the water's free surface is a clipping plane
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(css("--sky"));
+scene.add(new THREE.HemisphereLight(0xffffff, 0x707070, 0.7));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(2.5, -1.5, 3.0); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.35); fill.position.set(-2, 2, 1.5); scene.add(fill);
+
+// meshes: each entry is in its body's frame ("static" = the table, already in the env frame: drawn at the identity).
+// The vessels are drawn see-through so the water inside shows.
+const nodes = {};
+for (const m of D.meshes) {
+  const p16 = new Int16Array(bytes(m.mesh.p).buffer), pos = new Float32Array(p16.length);
+  for (let i = 0; i < p16.length; i++) pos[i] = p16[i] * Q;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(bytes(m.mesh.i).buffer), 1));
+  geo.computeVertexNormals();
+  const glass = m.body === "beaker" || m.body === "tube";
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(...m.color), roughness: 0.6, metalness: 0.05,
+    side: THREE.DoubleSide, transparent: glass, opacity: glass ? 0.32 : 1, depthWrite: !glass }));
+  if (m.body === "static") { scene.add(mesh); continue; }
+  if (!nodes[m.body]) { nodes[m.body] = new THREE.Group(); scene.add(nodes[m.body]); }
+  nodes[m.body].add(mesh);
+}
+for (const k of D.mesh_keys) if (!nodes[k]) { nodes[k] = new THREE.Group(); scene.add(nodes[k]); }  // fr3_link8: no visual mesh
+
+// water: each vessel's bore (its frame: base centre at the origin, +z along the axis), cut by a horizontal plane at the free
+// surface, world z = vessel origin z + level. three.js clipping planes are in world coordinates (here the env frame, z up).
+const waterMat = () => new THREE.MeshStandardMaterial({ color: 0x3d8fd6, roughness: 0.2, transparent: true, opacity: 0.8, side: THREE.DoubleSide });
+const water = {}, cut = {};
+for (const k of ["beaker", "tube"]) {
+  const v = D.vessels[k], geo = new THREE.CylinderGeometry(v.r, v.r, v.z1 - v.z0, 40, 1, false);
+  geo.rotateX(Math.PI / 2); geo.translate(0, 0, 0.5 * (v.z0 + v.z1));
+  cut[k] = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);  // keeps z <= constant
+  const mat = waterMat(); mat.clippingPlanes = [cut[k]];
+  water[k] = new THREE.Mesh(geo, mat); nodes[k].add(water[k]);
+}
+const jetMat = waterMat();
+let jet = null;
+// glimpses: the vessel poses the policy's latest read implies (its frame as the vessel's: outer bottom centre, +z up the axis)
+const ghost = {};
+for (const k of ["beaker", "tube"]) {
+  const g = D.ghosts[k], geo = new THREE.CylinderGeometry(g.r, g.r, g.h, 40, 1, false);
+  geo.rotateX(Math.PI / 2); geo.translate(0, 0, 0.5 * g.h);
+  ghost[k] = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(...g.color), transparent: true, opacity: D.ghosts.opacity, depthWrite: false }));
+  scene.add(ghost[k]);
+}
+
+// camera: the paper videos' camera (env frame, z up); ?cam=close for the --fast page's; three.js wants the vertical FOV
+const cam = qs.get("cam") === "close" ? D.camera_close : D.camera;
+const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.01, 20);
+camera.up.set(0, 0, 1);
+camera.position.set(...cam.pos);
+const orbit = new THREE.OrbitControls(camera, canvas);
+orbit.target.set(...cam.target); orbit.update();
+
+// episodes: row k is the state after k policy steps (row 0 = the reset; the last row = the state the end was detected in)
+const eps = D.episodes.map(e => ({ ...e, poses: f32(e.poses), level: f32(e.level), jet: f32(e.jet), water: f32(e.water),
+  ghostT: { beaker: f32(e.ghost_tracks.beaker), tube: f32(e.ghost_tracks.tube) } }));
+const B = D.mesh_keys.length;
+const st = { e: 0, k: 0, playing: true, acc: 0 };
+const sel = document.getElementById("ep"), slider = document.getElementById("k"), stamp = document.getElementById("stamp"),
+  btn = document.getElementById("play"), ghostBox = document.getElementById("ghost");
+eps.forEach((e, i) => sel.add(new Option(`start ${e.start_index} · f ${e.free_reads} · ${e.outcome} · ${(e.length * D.dt).toFixed(1)} s`, i)));
+const setPose = (obj, p, o) => { obj.position.set(p[o], p[o + 1], p[o + 2]); obj.quaternion.set(p[o + 3], p[o + 4], p[o + 5], p[o + 6]); };  // x, y, z, w
+function show() {
+  const e = eps[st.e], k = st.k;
+  for (let b = 0; b < B; b++) setPose(nodes[D.mesh_keys[b]], e.poses, (k * B + b) * 7);
+  ["beaker", "tube"].forEach((n, i) => {
+    cut[n].constant = nodes[n].position.z + e.level[2 * k + i];
+    water[n].visible = e.water[4 * k + i] > 0.05;  // mL
+    ghost[n].visible = ghostBox.checked;
+    setPose(ghost[n], e.ghostT[n], 7 * k);
+  });
+  if (jet) { scene.remove(jet); jet.geometry.dispose(); jet = null; }
+  const J = e.jet, o = 8 * k, q = J[o + 6], tEnd = J[o + 7];  // [p0 x y z, v0 x y z, q m^3/s, flight time s]
+  if (q > 0 && tEnd > 0) {
+    const pts = [];
+    for (let j = 0; j <= 16; j++) { const t = tEnd * j / 16;
+      pts.push(new THREE.Vector3(J[o] + J[o + 3] * t, J[o + 1] + J[o + 4] * t, J[o + 2] + J[o + 5] * t - 0.5 * D.g * t * t)); }
+    const speed = Math.hypot(J[o + 3], J[o + 4], J[o + 5]), r = Math.min(Math.max(Math.sqrt(q / (Math.PI * Math.max(speed, 1e-3))), 0.0012), 0.005);
+    jet = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, r, 8, false), jetMat); scene.add(jet);
+  }
+  slider.max = e.length - 1; slider.value = k;
+  const sinceRead = e.reads_at.filter(r => r <= k).length;
+  stamp.textContent = `t ${(k * D.dt).toFixed(2)} s · row ${k}/${e.length - 1} · tube ${e.water[4 * k + 1].toFixed(0)} mL · glimpses ${sinceRead}`
+    + (e.reads_at.includes(k) ? " · GLIMPSE" : "") + (e.contact[k] ? " · touching" : "");
+}
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false); renderer.setPixelRatio(window.devicePixelRatio || 1);
+  camera.aspect = w / h;
+  camera.fov = 2 * Math.atan(Math.tan(cam.hfov_deg * Math.PI / 360) / camera.aspect) * 180 / Math.PI;
+  camera.updateProjectionMatrix();
+}
+sel.onchange = () => { st.e = +sel.value; st.k = 0; show(); };
+slider.oninput = () => { st.k = +slider.value; show(); };
+btn.onclick = () => { st.playing = !st.playing; btn.textContent = st.playing ? "Pause" : "Play"; };
+ghostBox.onchange = show;
+if (qs.has("still")) {  // ?still=WxH: a bare canvas of exactly W x H CSS px at the page origin (screenshots)
+  const [w, h] = qs.get("still").split("x").map(Number);
+  document.body.classList.add("still"); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+}
+if (qs.has("ep")) { st.e = Math.max(0, eps.findIndex(e => e.index === +qs.get("ep"))); sel.value = st.e; }
+if (qs.has("k")) { st.k = +qs.get("k"); st.playing = false; btn.textContent = "Play"; }
+if (qs.get("ghost") === "0") ghostBox.checked = false;
+let last = performance.now();
+function loop(now) {
+  if (st.playing) { st.acc += (now - last) / 1000; while (st.acc >= D.dt) { st.acc -= D.dt; st.k = (st.k + 1) % eps[st.e].length; } }
+  last = now; show(); resize(); renderer.render(scene, camera); window.__frame = (window.__frame || 0) + 1;
+  requestAnimationFrame(loop);
+}
+show(); resize(); requestAnimationFrame(loop);
+</script>

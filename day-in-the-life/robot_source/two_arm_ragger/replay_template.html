@@ -1,0 +1,97 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two-Arm Reorientation Replay</title>
+<style>
+  :root { --bg: #f4f3ef; --ink: #1d1f24; --ink-2: #5b5f69; --line: #d4d2cb; --panel: #ffffff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #16171b; --ink: #e8e7e3; --ink-2: #a3a6ad; --line: #34363d; --panel: #1f2026; color-scheme: dark; } }
+  :root[data-theme="dark"] { --bg: #16171b; --ink: #e8e7e3; --ink-2: #a3a6ad; --line: #34363d; --panel: #1f2026; color-scheme: dark; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+  .wrap { padding-block: 12px; padding-inline: 16px; display: grid; gap: 8px; max-width: 1100px; margin: 0 auto; }
+  #view { width: 100%; aspect-ratio: 4 / 3; max-width: 100%; border: 1px solid var(--line); background: var(--panel); }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  input[type=range] { flex: 1 1 240px; min-width: 0; }
+  .mono { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  body.still .wrap { padding: 0; max-width: none; } body.still .bar { display: none; } body.still #view { border: 0; aspect-ratio: auto; }
+</style>
+<div class="wrap">
+  <div class="bar"><select id="ep"></select><button id="play">Pause</button><input id="k" type="range" min="0" value="0"><span id="stamp" class="mono"></span></div>
+  <canvas id="view"></canvas>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const D = /*DATA*/null;
+const Q = D.mesh_q;  // metres per int16 vertex step
+const bytes = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+const qs = new URLSearchParams(location.search);
+
+// meshes: each scene.json entry is in its body's frame ("static" = the env frame, drawn at the identity)
+const canvas = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdfe3e8);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x707070, 0.65));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(2.5, -1.5, 3.0); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.35); fill.position.set(-2, 2, 1.5); scene.add(fill);
+const nodes = {};
+for (const m of D.meshes) {
+  const p16 = new Int16Array(bytes(m.mesh.p).buffer), pos = new Float32Array(p16.length);
+  for (let i = 0; i < p16.length; i++) pos[i] = p16[i] * Q;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(bytes(m.mesh.i).buffer), 1));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(...m.color), roughness: 0.7, metalness: 0.05 }));
+  if (m.body === "static") { scene.add(mesh); continue; }
+  if (!nodes[m.body]) { nodes[m.body] = new THREE.Group(); scene.add(nodes[m.body]); }
+  nodes[m.body].add(mesh);
+}
+
+// camera: the sim's video camera (env frame, z up); three.js wants the vertical field of view
+const camera = new THREE.PerspectiveCamera(45, 4 / 3, 0.01, 30);
+camera.up.set(0, 0, 1);
+camera.position.set(...D.camera.pos);
+const orbit = new THREE.OrbitControls(camera, canvas);
+orbit.target.set(...D.camera.target); orbit.update();
+
+// episodes: poses (L, B, 7) float32 [x y z qx qy qz qw] in D.mesh_keys order; row k is the state (k + 1) * dt after the episode's reset
+const eps = D.episodes.map(e => ({ ...e, poses: new Float32Array(bytes(e.poses).buffer) }));
+const B = D.mesh_keys.length;
+const st = { e: 0, k: 0, playing: true, acc: 0 };
+const sel = document.getElementById("ep"), slider = document.getElementById("k"), stamp = document.getElementById("stamp"), btn = document.getElementById("play");
+eps.forEach((e, i) => sel.add(new Option(`episode ${e.index} · ${e.n_success} successes`, i)));
+function show() {
+  const e = eps[st.e];
+  for (let b = 0; b < B; b++) {
+    const g = nodes[D.mesh_keys[b]], o = (st.k * B + b) * 7, p = e.poses;
+    if (!g) continue;  // the table: drawn once under "static"
+    g.position.set(p[o], p[o + 1], p[o + 2]);
+    g.quaternion.set(p[o + 3], p[o + 4], p[o + 5], p[o + 6]);  // three.js order is (x, y, z, w), the same as the data
+  }
+  slider.max = e.length - 1; slider.value = st.k;
+  const after = st.k < e.length_ep ? st.k + 1 : st.k - e.length_ep + 1;  // the tail rows belong to the next episode, counted from its reset
+  stamp.textContent = `t ${(after * D.dt).toFixed(2)} s after reset · row ${st.k}/${e.length - 1} · successes ${e.successes[st.k]} · tolerance ${D.tol}` + (e.done[st.k] ? ' · done' : '') + (st.k >= e.length_ep ? ' · next episode' : '');
+}
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false); renderer.setPixelRatio(window.devicePixelRatio || 1);
+  camera.aspect = w / h;
+  camera.fov = 2 * Math.atan(Math.tan(D.camera.hfov_deg * Math.PI / 360) / camera.aspect) * 180 / Math.PI;
+  camera.updateProjectionMatrix();
+}
+sel.onchange = () => { st.e = +sel.value; st.k = 0; show(); };
+slider.oninput = () => { st.k = +slider.value; show(); };
+btn.onclick = () => { st.playing = !st.playing; btn.textContent = st.playing ? "Pause" : "Play"; };
+if (qs.has("still")) {  // ?still=WxH: a bare canvas of exactly W x H CSS px at the page origin (screenshots)
+  const [w, h] = qs.get("still").split("x").map(Number);
+  document.body.classList.add("still"); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+}
+if (qs.has("ep")) { st.e = Math.max(0, eps.findIndex(e => e.index === +qs.get("ep"))); sel.value = st.e; }
+if (qs.has("k")) { st.k = +qs.get("k"); st.playing = false; btn.textContent = "Play"; }
+let last = performance.now();
+function loop(now) {
+  if (st.playing) { st.acc += (now - last) / 1000; while (st.acc >= D.dt) { st.acc -= D.dt; st.k = (st.k + 1) % eps[st.e].length; } }
+  last = now; show(); resize(); renderer.render(scene, camera); window.__frame = (window.__frame || 0) + 1;
+  requestAnimationFrame(loop);
+}
+show(); resize(); requestAnimationFrame(loop);
+</script>

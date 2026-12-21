@@ -1,5 +1,5 @@
 """The FinrayCubeStack robot cell: meshes, the replayed demo, and the calibrated camera.
-Build first:  ./build.sh   and   python tools/export_robot_demo.py  (the stu78 policy rollout by default)
+Build first:  ./build.sh   and   python tools/export_robot_demo.py  (the B=16 press policy by default)
 """
 import json
 import re
@@ -59,24 +59,31 @@ def test_demo_file(demo):
 
 
 def test_fingers_touch_the_held_cube(robot, demo):
-    """End-to-end check of mesh axes, the URDF visual rotation, the ENPIRE finger mounts and the Z-up -> Y-up
-    pose conversion: while the red cube is lifted (held, or stacked at the end), apply the replayed poses
-    to the exported meshes exactly as the page does; both Fin Ray pads must touch the cube."""
+    """End-to-end check of mesh axes, the URDF visual rotation, the finger mounts (incl. the exporter's 3.351 mm
+    shift for the press policy's sim) and the Z-up -> Y-up pose conversion, applying the replayed poses to the
+    exported meshes exactly as the page does. While the red cube is in transit (moved off its start, not yet
+    stacked) a pad always touches it and neither pad sinks into it; the press policy first nudges it with one
+    finger, so both pads hold it only for part of the transit (at least half a second)."""
     B, P = demo["bodies"], demo["P"]
     red = B.index("cube_red")
     green = B.index("cube_green")
     stacked = lambda k: np.linalg.norm(P[k, red, :3] - (P[k, green, :3] + [0, 2 * CUBE_HALF, 0])) < 0.01
-    held = [k for k in range(demo["frames"]) if P[k, red, 1] - P[0, red, 1] > 0.03 and not stacked(k)]  # in transit
-    assert len(held) >= 10  # at least half a second of transit at 20 Hz
-    for k in held[:: max(1, len(held) // 5)]:
-        cube = P[k, red]
-        for finger in ("panda_leftfinger", "panda_rightfinger"):
-            pose = P[k, B.index(finger)]
-            world = vertices(robot, finger) @ rot(pose[3:]).T + pose[:3]
-            local = (world - cube[:3]) @ rot(cube[3:])
-            q = np.abs(local) - CUBE_HALF
-            signed = np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(axis=1), 0)
-            assert -0.002 < signed.min() < 0.002, (k, finger, signed.min())
+    transit = [k for k in range(demo["frames"]) if np.linalg.norm(P[k, red, :3] - P[0, red, :3]) > 0.03 and not stacked(k)]
+    assert len(transit) >= 10
+
+    def gap(k, finger):  # signed distance from the pad to the cube's surface, metres (negative: inside)
+        cube, pose = P[k, red], P[k, B.index(finger)]
+        world = vertices(robot, finger) @ rot(pose[3:]).T + pose[:3]
+        local = (world - cube[:3]) @ rot(cube[3:])
+        q = np.abs(local) - CUBE_HALF
+        return (np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(axis=1), 0)).min()
+
+    both = 0
+    for k in transit:
+        g = [gap(k, f) for f in ("panda_leftfinger", "panda_rightfinger")]
+        assert min(g) > -0.002 and min(g) < 0.002, (k, g)
+        both += max(g) < 0.002
+    assert both >= 10, both
 
 
 def js_constant(text, name):
@@ -94,7 +101,7 @@ def test_replay_ends_stacked(demo):
 
 def test_calibrated_camera_looks_at_the_workspace():
     """REALSENSE in main.js is the camera's pose in the robot base frame (OpenCV axes): its optical axis
-    must hit the table near the middle of the white target region, with both cubes in its 90 x 65 deg view."""
+    must hit the table near the middle of the target region (where the stacks are built)."""
     text = (ROOT / "web" / "main.js").read_text()
     block = js_constant(text, "REALSENSE")
     p = np.array([float(x) for x in re.search(r"position: \[([^\]]+)\]", block).group(1).split(",")])
@@ -107,7 +114,7 @@ def test_calibrated_camera_looks_at_the_workspace():
 
 def test_bench_height_matches():
     blender = float(re.search(r"BENCH_HEIGHT = ([0-9.]+)", (ROOT / "blender" / "scene_robot.py").read_text()).group(1))
-    entry = re.search(r"\{ file: 'robot\.glb'.*?position: \[([^\]]+)\]", (ROOT / "web" / "main.js").read_text()).group(1)
+    entry = re.search(r"file: 'robot\.glb'.*?position: \[([^\]]+)\]", (ROOT / "web" / "main.js").read_text()).group(1)
     assert float(entry.split(",")[1]) == blender
 
 
@@ -131,3 +138,13 @@ def test_wood_texture_embedded_and_small(robot):
     image = robot.images[robot.textures[mat.pbrMetallicRoughness.baseColorTexture.index].source]
     assert image.mimeType == "image/jpeg"
     assert robot.bufferViews[image.bufferView].byteLength < 1_000_000
+
+
+def test_wrist_camera_sits_on_the_d405_face():
+    """WRIST in main.js is the centre of the D405 box's front face (the +z face, towards the fingertips)."""
+    robot_py = (ROOT / "blender" / "scene_robot.py").read_text()
+    m = re.search(r"D405_SIZE, D405_CENTER = \(([^)]+)\), \(([^)]+)\)", robot_py)
+    size, centre = (np.array([float(x) for x in g.split(",")]) for g in m.groups())
+    block = js_constant((ROOT / "web" / "main.js").read_text(), "WRIST")
+    p = np.array([float(x) for x in re.search(r"position: \[([^\]]+)\]", block).group(1).split(",")])
+    assert np.allclose(p, centre + [0, 0, size[2] / 2])

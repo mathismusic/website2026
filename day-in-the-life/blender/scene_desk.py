@@ -2,6 +2,35 @@
 recorded onto the shared avatar by build_avatar.py.
 
 Run:  blender -b --factory-startup -P blender/scene_desk.py   (props -> desk.glb)
+
+Frame (Blender, Z-up; the GLB is Y-up, Blender (x, y, z) -> GLB (x, z, -y)): the origin is on the floor under the
+chair, the typist sits facing +y (the avatar's own facing), so in the GLB the typist is at +z facing -z, and x runs
+left to right as the typist sees it.
+
+Nodes the page and the typing planner (tools/typing_hands.py) use:
+  keyboard   a tenkeyless US ANSI keyboard (87 keys at U = 19.05 mm pitch, the standard KLE layout in ROWS) in a slim
+             case on the desk. The node is the case's mesh, placed at the home position: on the key-top plane, midway
+             between the tops of F and J, on the typist's centre line. GLB translation (0, KEY_TOP, -HOME_ROW_Y), no
+             rotation or scale, so its local axes are the scene's.
+  <code>     one node per key, named by its KeyboardEvent.code (Escape, F1..F12, PrintScreen, ScrollLock, Pause,
+             Backquote, Digit0..Digit9, Minus, Equal, Backspace, Tab, KeyA..KeyZ, BracketLeft, BracketRight,
+             Backslash, CapsLock, Semicolon, Quote, Enter, ShiftLeft, ShiftRight, Comma, Period, Slash, ControlLeft,
+             MetaLeft, AltLeft, Space, AltRight, MetaRight, ContextMenu, ControlRight, Insert, Home, PageUp, Delete,
+             End, PageDown, ArrowUp, ArrowLeft, ArrowDown, ArrowRight). They are the keyboard's children, and its only
+             ones. Each sits at its keycap's top centre with a translation only, in the keyboard's frame:
+                 GLB (x, 0, z) = ((cx - 6.75) U, 0, (cy - 4) U),  so in the desk scene (x, KEY_TOP, z - HOME_ROW_Y)
+             where (cx, cy) is the key's centre in key units measured from the top-left corner of Escape, KLE-style:
+             cx along the rows, cy down the rows towards the typist (ROWS, layout()). So the rows run along +x, the
+             function row is furthest from the typist (-z), the space bar nearest (+z), and every key top is level at
+             the keyboard's y = 0 (KEY_TOP above the floor; no typing angle). Moving a key down its local -y by
+             TRAVEL presses it. A key's size is its mesh's bounds: the cap's base is (w U - KEY_GAP) x (U - KEY_GAP)
+             for a w-unit key, centred on the node, from y = -CAP_H up to its top (CAP_TAPER smaller on every side)
+             at y = 0.
+  Screen     the monitor's visible display: one quad facing the typist (+z in the GLB), its node at the display's
+             centre SCREEN_CENTRE, SCREEN_W x SCREEN_H (16:9). TEXCOORD_0 runs u = 0..1 left to right and v = 0..1
+             bottom to top as the typist sees it, in the GLB's own data (the exporter writes Blender's v as 1 - v, so
+             the Blender UV map is stored the other way up): a three.js CanvasTexture with its default flipY = true
+             shows upright on it. Its material is 'screen' (the page shows its emissive colour, or a canvas).
 """
 import math
 import sys
@@ -9,28 +38,175 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # Blender doesn't add the script's dir
 
+import bmesh
 import bpy
 from mathutils import Vector
 
 import avatar
 from avatar import FWD, UP, turn
-from shapes import PALETTE, box, cylinder
+from shapes import PALETTE, box, cylinder, material
 
 TYPING_FRAMES = 48  # 2 s loop
 
-HIPS = (0, 0, 0.52)
-# Right-side rest targets (left is mirrored): wrist and hand tip on the keyboard,
-# toe on the floor, and elbow/knee poles that reproduce the original desk pose.
-WRIST = Vector((0.11, 0.30, 0.80))
-HAND_TIP = Vector((0.10, 0.39, 0.795))
+SEAT_TOP, KEY_TOP = 0.455, 0.76  # chair seat and the key tops (ChairSeat and the keyboard below)
+HIPS = (0, 0, SEAT_TOP + avatar.SEAT_DEPTH)  # sitting on the seat
+# Right-side rest targets (left is mirrored): fingertips on the home row (the pads 1 cm over the key tops), the wrist
+# a hand's length back, hovering at WRIST_Z, palms down; toe on the floor; elbow/knee poles.
+HAND_TIP = Vector((0.10, 0.39, KEY_TOP + 0.01))
+WRIST_Z = 0.80
+WRIST = HAND_TIP + Vector((0.01, -math.sqrt(avatar.HAND ** 2 - 0.01 ** 2 - (WRIST_Z - HAND_TIP.z) ** 2), WRIST_Z - HAND_TIP.z))
+PALM = Vector((-0.3, 0, -1)).normalized()  # down, a little toward the other hand
 ELBOW_POLE = Vector((0.02, 0.08, -0.22))
 TOE = Vector((0.10, 0.54, 0.04))
 KNEE_POLE = Vector((0, 0.40, -0.02))
 
+DESK_TOP = 0.74
+
+# Keyboard (m). Every key cap is KEY_GAP short of the pitch, so a 1u cap's base is 18 mm square.
+U, KEY_GAP = 0.01905, 0.00105
+CAP_H, CAP_TAPER, CAP_ROUND = 0.010, 0.0025, 0.0008  # cap height; its top is CAP_TAPER in from its base on each side
+TRAVEL = 0.003            # a pressed key moves down this far (the page does it)
+HOME = (6.75, 4.0)        # the home position in key units: midway between F (cx 5.25) and J (8.25), home row centre
+HOME_ROW_Y = 0.386        # ... this far in front of the chair: under the typing clip's index fingertips (FK, 0.3862)
+CASE_BORDER, CASE_ROUND = 0.008, 0.003  # the case reaches this far beyond the outer keys; its edges' rounding
+CAP_CLEAR = 0.001         # the case top is this far under the caps
+
+# Monitor display: 16:9, a 24-inch class panel, 2 mm in front of the monitor body (MonitorBody below).
+SCREEN_W, SCREEN_H = 0.528, 0.297
+SCREEN_CENTRE = (0, 0.783, 1.02)
+
 PALETTE.update({
     "wood": (0.72, 0.52, 0.34), "metal": (0.25, 0.25, 0.27), "chair": (0.80, 0.42, 0.30),
-    "keys": (0.92, 0.92, 0.90), "mug": (0.95, 0.93, 0.85), "rug": (0.62, 0.70, 0.55),
+    "mug": (0.95, 0.93, 0.85), "rug": (0.62, 0.70, 0.55),
+    "keycap": (0.10, 0.10, 0.11), "keycap_mod": (0.24, 0.24, 0.26), "keycap_accent": (0.85, 0.36, 0.18),
+    "keyboard_case": (0.50, 0.50, 0.52),
 })
+
+
+def keys(codes, width=1):
+    return [(code, width) for code in codes.split()]
+
+
+def gap(width):
+    return [(None, width)]
+
+
+# The ANSI tenkeyless layout (KLE's standard one): per row, its top edge (key units below the top of the function
+# row) and its keys left to right as (KeyboardEvent.code, width in units); a None code is a gap.
+ROWS = [
+    (0.0, keys("Escape") + gap(1) + keys("F1 F2 F3 F4") + gap(0.5) + keys("F5 F6 F7 F8") + gap(0.5)
+     + keys("F9 F10 F11 F12") + gap(0.25) + keys("PrintScreen ScrollLock Pause")),
+    (1.5, keys("Backquote Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus Equal")
+     + keys("Backspace", 2) + gap(0.25) + keys("Insert Home PageUp")),
+    (2.5, keys("Tab", 1.5) + keys("KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight")
+     + keys("Backslash", 1.5) + gap(0.25) + keys("Delete End PageDown")),
+    (3.5, keys("CapsLock", 1.75) + keys("KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote")
+     + keys("Enter", 2.25)),
+    (4.5, keys("ShiftLeft", 2.25) + keys("KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period Slash")
+     + keys("ShiftRight", 2.75) + gap(1.25) + keys("ArrowUp")),
+    (5.5, keys("ControlLeft MetaLeft AltLeft", 1.25) + keys("Space", 6.25)
+     + keys("AltRight MetaRight ContextMenu ControlRight", 1.25) + gap(0.25) + keys("ArrowLeft ArrowDown ArrowRight")),
+]
+BOARD_W, BOARD_D = 18.25, 6.5  # the keys' extent in units
+PUNCTUATION = {"Backquote", "Minus", "Equal", "BracketLeft", "BracketRight", "Semicolon", "Quote", "Comma", "Period",
+               "Slash"}
+
+
+def layout():
+    """{code: (x, y, width)}: each key's top centre in the keyboard's frame (Blender: x along the rows, y away from the
+    typist, metres; the top is at z = 0) and its width in units."""
+    out = {}
+    for top, row in ROWS:
+        x = 0
+        for code, width in row:
+            if code:
+                out[code] = ((x + width / 2 - HOME[0]) * U, (HOME[1] - top - 0.5) * U, width)
+            x += width
+    return out
+
+
+def cap_colour(code):
+    """Dark letters, digits, punctuation and space bar; lighter modifiers, function and navigation keys; Escape and
+    Enter in the accent colour."""
+    if code in ("Escape", "Enter"):
+        return "keycap_accent"
+    if code.startswith(("Key", "Digit")) or code in PUNCTUATION or code == "Space":
+        return "keycap"
+    return "keycap_mod"
+
+
+def rounded(name, bm, edges, radius, segments, colour):
+    """Mesh `name` from a bmesh solid with the given edges rounded by `radius`."""
+    verts = list({v for e in edges for v in e.verts})
+    bmesh.ops.bevel(bm, geom=verts + list(edges), offset=radius, segments=segments, affect="EDGES", profile=0.5,
+                    clamp_overlap=True)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(material(colour))
+    return me
+
+
+def keycap_mesh(width, colour):
+    """The cap of a `width`-unit key: a frustum from its base, (width U - KEY_GAP) x (U - KEY_GAP) at z = -CAP_H, up
+    to its top CAP_TAPER smaller on each side at z = 0, centred on the origin. Keys of one size and colour share it."""
+    name = f"keycap_{width:g}u_{colour}"
+    if name in bpy.data.meshes:
+        return bpy.data.meshes[name]
+    bm = bmesh.new()
+    hx, hy = (width * U - KEY_GAP) / 2, (U - KEY_GAP) / 2
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]  # counter-clockwise seen from above
+    base = [bm.verts.new((sx * hx, sy * hy, -CAP_H)) for sx, sy in corners]
+    top = [bm.verts.new((sx * (hx - CAP_TAPER), sy * (hy - CAP_TAPER), 0)) for sx, sy in corners]
+    bm.faces.new(base[::-1])
+    bm.faces.new(top)
+    for i in range(4):
+        j = (i + 1) % 4
+        bm.faces.new((base[i], base[j], top[j], top[i]))
+    top_edges = [e for e in bm.edges if any(v.co.z == 0 for v in e.verts)]  # the base keeps its exact footprint
+    return rounded(name, bm, top_edges, CAP_ROUND, 2, colour)
+
+
+def case_mesh():
+    """The slim case in the keyboard's frame: a slab CASE_BORDER beyond the keys, from the desk top up to CAP_CLEAR
+    under the caps."""
+    x0, x1 = -HOME[0] * U - CASE_BORDER, (BOARD_W - HOME[0]) * U + CASE_BORDER
+    y0, y1 = (HOME[1] - BOARD_D) * U - CASE_BORDER, HOME[1] * U + CASE_BORDER
+    z0, z1 = DESK_TOP - KEY_TOP, -CAP_H - CAP_CLEAR
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1)
+    bmesh.ops.scale(bm, vec=(x1 - x0, y1 - y0, z1 - z0), verts=bm.verts)
+    bmesh.ops.translate(bm, vec=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), verts=bm.verts)
+    return rounded("keyboard_case", bm, bm.edges, CASE_ROUND, 3, "keyboard_case")
+
+
+def build_keyboard():
+    board = bpy.data.objects.new("keyboard", case_mesh())
+    board.location = (0, HOME_ROW_Y, KEY_TOP)
+    bpy.context.scene.collection.objects.link(board)
+    for code, (x, y, width) in layout().items():
+        key = bpy.data.objects.new(code, keycap_mesh(width, cap_colour(code)))
+        bpy.context.scene.collection.objects.link(key)
+        key.parent = board  # no parent inverse: the location is in the keyboard's frame
+        key.location = (x, y, 0)
+    return board
+
+
+def build_screen():
+    """The display, one quad in the monitor's front plane facing the typist (-y), its object at the centre. UVs: u
+    left to right; Blender's v top to bottom, which the exporter's (u, 1 - v) turns into bottom to top in the GLB."""
+    w, h = SCREEN_W / 2, SCREEN_H / 2
+    me = bpy.data.meshes.new("Screen")
+    me.from_pydata([(-w, 0, -h), (w, 0, -h), (w, 0, h), (-w, 0, h)], [], [(0, 1, 2, 3)])  # normal -y
+    corner_uv = [(0, 1), (1, 1), (1, 0), (0, 0)]  # bottom-left, bottom-right, top-right, top-left
+    uv = me.uv_layers.new(name="UVMap")
+    for loop in me.loops:
+        uv.data[loop.index].uv = corner_uv[loop.vertex_index]
+    me.materials.append(screen_material())
+    obj = bpy.data.objects.new("Screen", me)
+    obj.location = SCREEN_CENTRE
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
 
 
 def typing_pose(t):
@@ -44,7 +220,7 @@ def typing_pose(t):
         m = lambda v: avatar.side_vec(side, v)
         wrist = m(WRIST) + Vector((0, 0, 0.04 * strike(n, arm_phase)))
         hand_dir = turn(m(HAND_TIP) - m(WRIST), UP, 0.30 * strike(n, hand_phase))
-        limbs[side + "Arm"] = (wrist + avatar.HAND * hand_dir, hand_dir, m(ELBOW_POLE))
+        limbs[side + "Arm"] = (wrist + avatar.HAND * hand_dir, hand_dir, m(ELBOW_POLE), m(PALM))
         limbs[side + "Leg"] = (m(TOE), avatar.FOOT_DIR, m(KNEE_POLE))
     return {"hips": HIPS,
             "trunk": {"chest": pitched(lean), "neck": pitched(lean), "head": pitched(nod)},
@@ -63,18 +239,18 @@ def screen_material():
 def build_props():
     cylinder("Rug", (0, 0.3, 0.003), 1.1, 0.006, "rug")
 
-    box("DeskTop", (0, 0.60, 0.725), (1.30, 0.70, 0.03), "wood")
+    box("DeskTop", (0, 0.60, DESK_TOP - 0.015), (1.30, 0.70, 0.03), "wood")
     for i, (x, y) in enumerate([(-0.6, 0.3), (0.6, 0.3), (-0.6, 0.9), (0.6, 0.9)]):
         box(f"DeskLeg{i}", (x, y, 0.355), (0.04, 0.04, 0.71), "wood")
 
-    box("Keyboard", (0, 0.36, 0.75), (0.40, 0.13, 0.02), "keys")
+    build_keyboard()
     box("MonitorBody", (0, 0.80, 1.02), (0.56, 0.03, 0.34), "metal")
-    box("Screen", (0, 0.784, 1.02), (0.52, 0.002, 0.30), screen_material())
+    build_screen()
     box("MonitorNeck", (0, 0.83, 0.82), (0.04, 0.03, 0.16), "metal")
     box("MonitorFoot", (0, 0.80, 0.745), (0.22, 0.14, 0.01), "metal")
     cylinder("Mug", (0.45, 0.42, 0.79), 0.04, 0.10, "mug")
 
-    box("ChairSeat", (0, -0.02, 0.43), (0.46, 0.44, 0.05), "chair")
+    box("ChairSeat", (0, -0.02, SEAT_TOP - 0.025), (0.46, 0.44, 0.05), "chair")
     box("ChairBack", (0, -0.25, 0.72), (0.46, 0.04, 0.50), "chair")
     cylinder("ChairPost", (0, -0.02, 0.21), 0.03, 0.40, "metal")
     cylinder("ChairBase", (0, -0.02, 0.02), 0.25, 0.03, "metal")

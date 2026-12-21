@@ -23,6 +23,7 @@ from shapes import PALETTE, box, ellipsoid, finish
 
 FACE_Y, TOP, DEPTH, WIDTH = 0.30, 2.75, 2.0, 3.2
 PAD_TOP = 0.10
+STAND = 0.975  # standing hips-to-ankle height as a fraction of leg length: legs straight but not locked
 
 GRIP = Vector((0, -0.03, 0.02))                   # hand/toe tip: in front of and above a hold's centre
 HAND_UP = Vector((0, 0.25, 1)).normalized()       # fingers up on face holds
@@ -30,6 +31,7 @@ HAND_FLAT = Vector((0, 1, -0.15)).normalized()    # palms on the top
 POLE = {"leftArm": (-1, -0.3, -1), "rightArm": (1, -0.3, -1),  # elbows down and out: pulling
         "leftLeg": (-1, 0.3, 0), "rightLeg": (1, 0.3, 0.3)}     # knees out ("frog")
 PUSH = {"leftArm": (-0.25, -1, 0.3), "rightArm": (0.25, -1, 0.3)}  # elbows back: pressing down
+OVER = {"leftArm": (-1, -0.3, -0.3), "rightArm": (1, -0.3, -0.3)}  # elbows out: a hand sweeping up past the shoulder
 HANG = {"leftArm": (-0.3, -1, 0), "rightArm": (0.3, -1, 0)}
 KNEES_FWD = (0, 1, 0)
 KNEE_UP_L, KNEE_UP_R = (-1, 0.4, 0.5), (0.3, 0.3, 1)  # high steps; each chosen so the knee neither flips nor hits the lip
@@ -107,24 +109,37 @@ def top_foot(p, pole):
 def evaluate(spec, side, hips, lean):
     if spec[0] == "fixed":
         return spec[1], spec[2], spec[3]
-    # Spine and chest are pitched by `lean` (hips bone stays upright), so the shoulder
-    # sits 0.10 up the hips bone, then 0.18 + 0.13 along the leaning spine/chest.
     hang = avatar.side_vec(side, avatar.ARM_HANG)
-    shoulder = hips + 0.10 * UP + 0.31 * turn(UP, FWD, lean) + avatar.side_vec(side, Vector((0.19, 0, 0)))
     reach = 0.97 * (avatar.UPPER_ARM + avatar.LOWER_ARM + avatar.HAND)  # slightly bent, never fully straight
-    return shoulder + reach * hang, hang, Vector(HANG[side + "Arm"])
+    return shoulder(hips, lean, side) + reach * hang, hang, Vector(HANG[side + "Arm"])
+
+
+def shoulder(hips, lean, side):
+    """Shoulder joint with the hips bone upright and spine/chest pitched forward by `lean`, as blend() poses them
+    (the same chain avatar.solve builds)."""
+    seg = dict(avatar.TRUNK)
+    d, f = turn(UP, FWD, lean), turn(FWD, -UP, lean)
+    pitch = (avatar.frame(d, f) @ avatar.frame(UP, FWD).inverted()).to_quaternion()
+    return hips + seg["hips"] * UP + seg["spine"] * d + pitch @ avatar.side_vec(side, avatar.SHOULDER)
 
 
 def stances(points, top_z):
     """[(frames, stance)]: the climb as a sequence of stances; frames = time to reach it."""
     P = points
-    stand_hips = top_z + 0.04 + 0.03 + 0.81  # toe 4 cm above surface, ankle 3 cm above toe, legs not locked
-    start = {"hips": Vector((0, -0.15, PAD_TOP + 0.88)), "lean": 0.0, "look": -0.2, "limbs": {
+    stand_hips = top_z + avatar.ANKLE + STAND * (avatar.UPPER_LEG + avatar.LOWER_LEG)  # toe tips TOE_HEIGHT up
+    start = {"hips": Vector((0, -0.15, PAD_TOP + avatar.ANKLE + STAND * (avatar.UPPER_LEG + avatar.LOWER_LEG))),
+             "lean": 0.0, "look": -0.2, "limbs": {
         "leftArm": ("hang",), "rightArm": ("hang",),
-        "leftLeg": ("fixed", Vector((-0.10, -0.03, PAD_TOP + 0.04)), avatar.FOOT_DIR, Vector(KNEES_FWD)),
-        "rightLeg": ("fixed", Vector((0.10, -0.03, PAD_TOP + 0.04)), avatar.FOOT_DIR, Vector(KNEES_FWD)),
+        "leftLeg": ("fixed", Vector((-avatar.HIP_JOINT.x, -0.03, PAD_TOP + avatar.TOE_HEIGHT)), avatar.FOOT_DIR, Vector(KNEES_FWD)),
+        "rightLeg": ("fixed", Vector((avatar.HIP_JOINT.x, -0.03, PAD_TOP + avatar.TOE_HEIGHT)), avatar.FOOT_DIR, Vector(KNEES_FWD)),
     }}
     over_lip = Vector((0, -0.12, 0.25))  # moving limb rises before it goes forward over the lip
+    # A hand goes over the lip mostly upward: the wrist trails a hand's length behind the fingertips, so a path that
+    # also swung back would fold the arm onto the shoulder. The shoulders stay a set height under the lip (RISE: the
+    # shoulders' height above the hips with the trunk upright).
+    hand_over_lip = Vector((0, -0.05, 0.30))  # (and these two moves take 28 frames: the wrist travels ~0.9 m)
+    RISE = dict(avatar.TRUNK)["hips"] + dict(avatar.TRUNK)["spine"] + avatar.SHOULDER.z
+    high_step = P["f_R"].z + 0.2  # hips this far above the high foot hold: the knee up and out, not folded flat
     moves = [  # (frames, hips, lean, look, limb changes[, path bow])
         (24, (0, -0.08, 0.98), 0, -0.30, {"leftArm": face_hand(P["A_L"], "leftArm"),
                                           "rightArm": face_hand(P["A_R"], "rightArm")},
@@ -140,10 +155,12 @@ def stances(points, top_z):
         (18, (0.02, -0.02, 2.02), 0, -0.20, {"rightLeg": face_foot(P["d_R"], "rightLeg")}),
         (18, (-0.02, -0.02, 2.15), 0, -0.30, {"leftLeg": face_foot(P["e_L"], "leftLeg")}),
         # top-out
-        (20, (-0.02, -0.02, 2.18), 0.05, -0.20, {"leftArm": top_hand(P["lip_L"], "leftArm", POLE)}, over_lip),
-        (20, (0, -0.02, 2.22), 0.10, 0.00, {"rightArm": top_hand(P["lip_R"], "rightArm", POLE)}, over_lip),
-        # knee out and away from the rock: the hips go over the lip while this foot is still below it
-        (20, (0.02, 0.0, 2.35), 0.20, 0.20, {"rightLeg": ("fixed", P["f_R"] + GRIP, avatar.FOOT_DIR, Vector((1, -0.3, 0)))}),
+        (28, (-0.02, -0.02, top_z - RISE - 0.10), 0.05, -0.20, {"leftArm": top_hand(P["lip_L"], "leftArm", OVER)},
+         hand_over_lip),
+        (28, (0, -0.02, top_z - RISE - 0.06), 0.10, 0.00, {"rightArm": top_hand(P["lip_R"], "rightArm", OVER)},
+         hand_over_lip),
+        # knee up and out, away from the rock: the hips go over the lip while this foot is still below it
+        (20, (0.02, 0.0, high_step), 0.20, 0.20, {"rightLeg": ("fixed", P["f_R"] + GRIP, avatar.FOOT_DIR, Vector((0.7, -0.3, 0.7)))}),
         (28, (0, 0.18, top_z + 0.13), 0.65, 0.30, {  # press: elbows flip from pulling to pushing
             "leftArm": top_hand(P["lip_L"], "leftArm", PUSH), "rightArm": top_hand(P["lip_R"], "rightArm", PUSH),
             "leftLeg": top_foot(P["rock_L"], KNEE_UP_L)}, over_lip),

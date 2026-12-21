@@ -6,12 +6,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gltf_utils import channel_keys, joint_positions, load
+from gltf_utils import AVATAR, channel_keys, joint_positions, load
 
 DEMO = json.loads((Path(__file__).resolve().parent.parent / "web" / "assets" / "teleop_demo.json").read_text())
 OFFSET = np.array([0, 0, -1.10])  # 1.1 m to the robot's left (+y Z-up = -z Y-up); must match scene_teleop.py
 BENCH = 0.615
-REACH = 0.2349 + 0.2579  # upper + lower arm
+REACH = AVATAR["UPPER_ARM"] + AVATAR["LOWER_ARM"]
 FLIPS = (np.flatnonzero(np.diff(DEMO["grip_command"])) + 1) / DEMO["fps"]  # close, open
 
 
@@ -57,9 +57,9 @@ def test_right_arm_within_reach(keys):
 
 
 def test_feet_stay_planted_on_the_floor(keys):
-    """Ankles don't move, 7 cm above the floor (the robot base is BENCH above it)."""
+    """Ankles don't move, at standing ankle height above the floor (the robot base is BENCH above it)."""
     pos = keys[1]
     for foot in ("leftFoot", "rightFoot"):
         a = np.array([p[foot] for p in pos])
         assert np.abs(a - a[0]).max() < 1e-3, foot
-        assert a[0][1] == pytest.approx(-BENCH + 0.07, abs=1e-3)
+        assert a[0][1] == pytest.approx(-BENCH + AVATAR["ANKLE"], abs=1e-3)

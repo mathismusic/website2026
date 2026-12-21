@@ -113,3 +113,17 @@ test('lap time is the trapezoid integral of ds / v, and t[N] equals it', () => {
   for (let i = 0; i < 1500; i++) lap += track.ds * (1 / r.v[i] + 1 / r.v[i + 1]) / 2;
   assert.ok(Math.abs(lap - r.lap) < 1e-12 * lap && r.t[1500] === r.lap && r.t[0] === 0);
 });
+
+test('a dwell holds the car at the end of its zone: the lap gains exactly that time, speeds are unchanged', () => {
+  const N = 2000;
+  const track = loopTrack(N, 20, (a) => 3 + 2 * Math.sin(a)); // one hill, crest at sample 500
+  const lift = { kind: 'lift', from: 1500, to: 500, speed: 2 };
+  const plain = simulateRide({ ...track, zones: [lift] });
+  const held = simulateRide({ ...track, zones: [{ ...lift, dwell: 3 }] });
+  assert.ok(Math.abs(held.lap - plain.lap - 3) < 1e-9);
+  assert.deepEqual(held.v, plain.v);
+  for (let i = 0; i <= N; i++) {
+    const shift = i > 500 ? 3 : 0; // the car waits between samples 500 and 501
+    assert.ok(Math.abs(held.t[i] - plain.t[i] - shift) < 1e-9, `sample ${i}`);
+  }
+});

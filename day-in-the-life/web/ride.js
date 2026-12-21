@@ -11,8 +11,10 @@
 //   y[i]        rail height (m)
 //   tangent[i]  unit tangent {x, y, z}                       (pitch: sin = tangent.y)
 //   curvature[i] dT/ds {x, y, z}, points to the centre of the bend, magnitude 1/radius
-//   zones       [{ kind: 'lift' | 'brake' | 'booster', from, to, speed, maxAccel }]
-//               sample indices; a zone covers segments from..to-1 and may wrap past N
+//   zones       [{ kind: 'lift' | 'brake' | 'booster', from, to, speed, maxAccel, dwell }]
+//               sample indices; a zone covers segments from..to-1 and may wrap past N. `dwell` (s,
+//               optional) holds the car at the zone's end without changing its speed: the chain
+//               pausing with the car at the top of the lift, say. It only adds time.
 //   bank[i]     optional cart roll (rad), same sign as main.js (up = up0 cos + right0 sin)
 //   params      { mass, mu, cdA, rho, g, start, v0 }; start defaults to the end of the first
 //               lift (where the chain hands over at chain speed), v0 to that lift's speed
@@ -92,8 +94,10 @@ export function simulateRide({ ds, y, tangent, curvature, zones, bank, params = 
   q[N] = q[0]; lossCum[N] = lossCum[0]; driveCum[N] = driveCum[0];
 
   const v = q.map((x) => Math.sqrt(2 * x));
+  const dwell = new Array(N).fill(0);
+  for (const z of zones) if (z.dwell) dwell[z.to % N] += z.dwell;
   const t = [0];
-  for (let i = 0; i < N; i++) t.push(t[i] + ds * (1 / v[i] + 1 / v[i + 1]) / 2);
+  for (let i = 0; i < N; i++) t.push(t[i] + dwell[i] + ds * (1 / v[i] + 1 / v[i + 1]) / 2);
 
   // Energy ledger, per sample, relative to the start: KE + PE must equal E0 - losses + drive work.
   const E0 = p.mass * (q0 + p.g * y[start]);
