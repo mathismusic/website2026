@@ -31,11 +31,11 @@ const SCENES = [
   // it at ~2.5 m/s). Raised by BELT_TOP in blender/scene_humanoid.py; yaw = pi/2 points its run (+x) the way
   // the cart goes (-z), so you see it side-on from the sunlit east.
   { id: 'humanoid', file: 'humanoid.glb', replay: 'humanoid_run.json', look: 'torso', realistic: true, position: [-17.5, 0.14, 8.0], yaw: Math.PI / 2 },
-  // Two arms pouring water from a beaker into a test tube (the pour policy, NR664), inside the robot loop between
-  // the press cell and the woods: you watch it after the press, and the water flows as you come round onto the
-  // pace stretch. Same bench height as the cube cells; yaw turns the arms' reach (+x) north, towards the track,
-  // so you see the table in front and both arms side by side behind it, from the sunlit side.
-  { id: 'pour', file: 'pour.glb', replay: 'pour_demo.json', look: 'beaker', realistic: true, position: [3.6, 0.615, 9.4], yaw: -Math.PI / 2 },
+  // Two arms pouring water from a beaker into a test tube (the pour policy, NR664), in the mouth of the robot loop's
+  // hairpin: you watch it after the press, and the water flows as you round the tip, 3-4 m away. Same bench height as
+  // the cube cells; yaw turns the arms' reach (+x) towards the tip, so you face both arms across the table with the
+  // pour between them, and neither arm hides the vessels as you come up to it.
+  { id: 'pour', file: 'pour.glb', replay: 'pour_demo.json', look: 'beaker', realistic: true, position: [4.8, 0.615, 10.6], yaw: -Math.PI / 6 },
   // You teleoperating a second FinrayCubeStack cell in a Quest 3, replaying a recorded teleop demo: hand
   // tracking, your right wrist drives the gripper 1:1 and a fist closes it (blender/scene_teleop.py). West of
   // the lift's foot, robot reaching -z, you on its far side; same bench height as the policy's cell.
@@ -76,27 +76,27 @@ const BLACK_KEYS = new Set([1, 3, 6, 8, 10]);    // pitch classes of the black k
 // from that point to the next (consecutive points with the same zone form one zone): brake (slow
 // past the desk), pace (a tyre-drive booster holding the runner's speed), lift (chain hill).
 const TRACK = [
-  { p: [2.6, 1.2, -3.0], zone: 'brake' }, { p: [2.6, 1.2, 3.0] },
+  { p: [2.6, 1.2, -3.0], zone: 'brake' },
   // After a brake the car can only coast downhill (at 1.8 m/s it climbs ~0.17 m), so from the desk
-  // through the woods to the lift the track gently descends.
-  { p: [5.0, 1.05, 7.0] }, { p: [9.0, 0.95, 10.5] },
+  // through the woods to the lift the track gently descends. Around the robot loop a brake holds it to a crawl
+  // (loop: its speed is solved below so the press and the pour get ROBOT_TIME).
+  { p: [2.6, 1.2, 3.0], zone: 'loop' }, { p: [5.0, 1.05, 7.0], zone: 'loop' }, { p: [9.0, 0.95, 10.5], zone: 'loop' },
   // The woods: tyres launch the car after the runner (chase), hold it at their pace alongside them (pace), and a trim
   // brake lets them go as the woods end, back to the old coasting speed for the humanoid and the teleop cell.
   { p: [7.0, 0.9, 12.8], zone: 'chase' }, { p: [0.5, 0.9, 12.8], zone: 'chase' }, { p: [-6.0, 0.9, 12.8], zone: 'pace' },
   { p: [-12.0, 0.9, 12.8], zone: 'trim' }, { p: [-14.0, 0.8, 9.5] }, { p: [-10.5, 0.8, 4.0] },
   { p: [-2.6, 0.9, 4.0], zone: 'lift' }, { p: [-2.6, 3.0, -6.0], zone: 'lift' },
-  { p: [-2.3, 7.0, -12.5], zone: 'lift' }, // the chain carries the car right over the crest, and pauses there (CREST_HOLD)
+  { p: [-2.3, 7.0, -12.5], zone: 'lift' }, // the chain carries the car right over the crest, and pauses there (crestHold)
   // The drop pulls out over a long curve: vertical G ~ 1 + v^2/(g R), so R must stay above ~4.5 m at 38 km/h.
   { p: [-0.5, 7.3, -13.8] }, { p: [2.6, 5.0, -13.6] }, { p: [5.2, 2.6, -11.0], zone: 'brake' },
   { p: [4.8, 1.5, -7.0], zone: 'brake' }, // braking from the bottom of the drop: ~11 m to slow from 38 km/h
 ];
-const V_LIFT = 1.8;        // chain-lift speed, m/s: slow, so you watch the teleop cell at its foot and then the piano
-const V_BRAKE = 1.8;       // speed past the desk
+const V_LIFT = 2.6;        // chain-lift speed, m/s: you watch the teleop cell at its foot and then the piano
+const V_BRAKE = 2.4;       // speed past the desk
 const BRAKE_DECEL = 5;     // m/s^2 (~0.5 g), magnetic brakes
 const BOOSTER_ACCEL = 5;   // m/s^2 (~0.5 g), tyre drive in the woods: a launch after the runner, then easing to their pace
 const CHASE = 1.6;         // the chase drive's target, in runner speeds
 const V_TRIM = 2.0;        // m/s after the woods (the old woods speed, so the humanoid and teleop keep their time)
-const CREST_HOLD = 3;      // s the chain pauses with the car at the top, looking down at the two-arm cell
 const LIFT_ACCEL = 1.5;    // m/s^2, how hard the chain picks up a car that arrives slower than it
 const BANK_MAX = 1.05;     // rad (60 deg)
 const RAIL_HALF_GAUGE = 0.40; // must match RAIL_X in blender/scene_cart.py
@@ -104,7 +104,17 @@ const REST_PITCH = -0.2;      // look slightly down by default, so the cart and 
 const CLIMB_PAUSE = 2;        // seconds the climber rests at the top and at the bottom
 const RUNNER_LAPS = 2;        // the runner laps the trail this many times per ride lap (6-minute-mile pace)
 const RUNNER_LEAD = 0.3;      // metres the runner is ahead of you where you catch them (the cart is down to their pace)
-const RUNNER_WATCH = 2.5;     // s before you catch them that the gaze turns to the runner
+const RUNNER_WATCH = 2.5;     // s before you catch them that the gaze turns to the runner (a ~155 deg turn from the pour)
+// The lap is the piano passage's length (tools/export_piano_notes.py DURATION; the desk's typing loops on it too).
+const LAP_TARGET = 38.8;
+// Around the robot loop the car slows to a crawl, just long enough to watch the press policy from just before its
+// grasp until the cubes are stacked (and a hold), then the pour from POUR_FROM to its end (all of its water), each after
+// a head turn.
+const PRESS_FROM = 3.8, PRESS_TURN = 0.8;  // s into robot_demo.json when you see it (its red cube moves at 4.65); head turn
+const PRESS_STACKED = 8.75;                // s into robot_demo.json: its transit's end, red settled on green
+const POUR_FROM = 4.0, POUR_TURN = 0.6;    // s into pour_demo.json when you see it (its water runs 6.45-8.75); head turn
+const POUR_LENGTH = 9.2;                   // s, pour_demo.json
+const ROBOT_TIME = PRESS_TURN + (PRESS_STACKED - PRESS_FROM) + STACK_HOLD + POUR_TURN + (POUR_LENGTH - POUR_FROM);
 const GAZE_NEAR = 4, GAZE_FAR = 11;  // a scene fully holds your gaze within 4 m, none beyond 11 m
 const GAZE_MAX = 2.1, GAZE_FADE = 0.35; // and lets go between 100 and 120 degrees from straight ahead
 const GAZE_RATE = 2;                    // 1/s: how quickly the head turns to follow (spring-like)
@@ -180,11 +190,12 @@ const curvature = tangents.map((_, i) => // dT/ds from tangents 1 m either side
   tangents[(i + span) % N].clone().sub(tangents[(i - span + N) % N]).divideScalar(2 * span * ds));
 const drives = (vRun) => zones.map((z) => ({
   from: z.from, to: z.to,
-  ...{ lift: { kind: 'lift', speed: V_LIFT, maxAccel: LIFT_ACCEL, dwell: CREST_HOLD },
+  ...{ lift: { kind: 'lift', speed: V_LIFT, maxAccel: LIFT_ACCEL, dwell: crestHold },
     brake: { kind: 'brake', speed: V_BRAKE, maxAccel: BRAKE_DECEL },
     chase: { kind: 'booster', speed: CHASE * vRun, maxAccel: BOOSTER_ACCEL },
     pace: { kind: 'booster', speed: vRun, maxAccel: BOOSTER_ACCEL },
-    trim: { kind: 'brake', speed: V_TRIM, maxAccel: BRAKE_DECEL } }[z.kind],
+    trim: { kind: 'brake', speed: V_TRIM, maxAccel: BRAKE_DECEL },
+    loop: { kind: 'brake', speed: vLoop, maxAccel: BRAKE_DECEL } }[z.kind],
 }));
 // Start the simulation mid-lift, where the chain fixes the speed, so the lap closes on itself.
 const liftZone = zones.find((z) => z.kind === 'lift');
@@ -194,16 +205,23 @@ const rideWith = (vRun, bank) => simulateRide({
   params: { start: midLift, v0: V_LIFT },
 });
 
-// The runner must cover RUNNER_LAPS trail lengths per lap so you meet every lap, but the lap time depends
-// on the runner's speed (the woods drives are set from it). Solve v = RUNNER_LAPS L_trail / T(v) by
-// bisection: the woods are only part of the lap, so v - RUNNER_LAPS L_trail / T(v) rises with v (one root).
+// The runner covers RUNNER_LAPS trail lengths per lap, so you meet them every lap. The robot loop's crawl speed is
+// solved (bisection; a slower crawl only delays the catch) so the time from leaving the desk's brake to the runner
+// glance is ROBOT_TIME, then the chain's pause at the crest takes up whatever is left of LAP_TARGET.
 const trailLength = trail.getLength();
-let lo = 1, hi = 8;
-for (let k = 0; k < 50; k++) {
-  const mid = (lo + hi) / 2;
-  if (mid > RUNNER_LAPS * trailLength / rideWith(mid).lap) hi = mid; else lo = mid;
+const vRun = RUNNER_LAPS * trailLength / LAP_TARGET;
+const brakeAt = zones.find((z) => z.kind === 'brake'), paceAt = zones.find((z) => z.kind === 'pace');
+const catchTime = (r) => { let c = paceAt.from; while (r.v[c] > 1.01 * vRun && c !== paceAt.to) c = (c + 1) % N; return r.t[c]; };
+let vLoop, crestHold = 0;
+let lo = 0.2, hi = 4;
+for (let k = 0; k < 40; k++) {
+  vLoop = (lo + hi) / 2;
+  const r = rideWith(vRun);
+  if (catchTime(r) - RUNNER_WATCH - r.t[brakeAt.to] > ROBOT_TIME) lo = vLoop; else hi = vLoop;
 }
-const vRun = (lo + hi) / 2;
+vLoop = (lo + hi) / 2;
+crestHold = LAP_TARGET - rideWith(vRun).lap;
+if (crestHold < 0) throw new Error(`the lap is ${(-crestHold).toFixed(2)} s over LAP_TARGET even without the crest pause`);
 let ride = rideWith(vRun);
 if (ride.stall) throw new Error(`the car stalls at sample ${ride.stall.index}: lower that hill by ${ride.stall.shortfall.toFixed(2)} m`);
 const speed = ride.v, times = ride.t, LAP = ride.lap;
@@ -336,18 +354,17 @@ const twoarmGlance = pianoPass + PIANO_WATCH; // ... from the piano to the two-a
 
 // When each recording starts on the lap clock, and how it plays (web/replay.js).
 const schedules = {
-  // The press policy: the cube's transit (sliding into the green cube, then up onto it) is centred on your closest
-  // approach, so its approach plays as you pass the desk; holds the stack and resets while you are on the lift,
-  // with the cell far behind you.
-  'robot_demo.json': (length, demo) => {
-    const start = passTime('robot_demo.json') - (demo.transit[0] + demo.transit[1]) / 2;
+  // The press policy: PRESS_FROM into its episode (just before the grasp) a head turn after the gaze reaches it, as
+  // you leave the desk's brake; holds the stack and resets while you are on the lift, with the cell far behind you.
+  'robot_demo.json': (length) => {
+    const start = times[brakeZone.to] + PRESS_TURN - PRESS_FROM;
     return { start, played: oncePerLap(start, times[midLift], length, LAP) };
   },
   // The humanoid: episodes back to back as the sim runs them (each reset respawns it in the air), the first
   // as your gaze turns to it; the resets fall while you are far away.
   'humanoid_run.json': (length) => ({ start: humanoidGlance, played: backToBack(humanoidGlance, length, LAP) }),
-  // The pour: ends as the gaze leaves it for the runner, so the water flows as you round the curve onto the pace
-  // stretch, past the cell; resets at the crest, far behind you.
+  // The pour: ends as the gaze leaves it for the runner (its last 0.45 s, after the water, is the hold; the crawl's
+  // speed makes the gaze arrive from the press POUR_FROM into it); resets at the crest, far behind you.
   'pour_demo.json': (length) => {
     const start = runnerGlance - length;
     return { start, played: oncePerLap(start, times[liftZone.to], length, LAP) };
@@ -420,7 +437,7 @@ Promise.all([...['avatar.glb', 'cart.glb', 'trees.glb', ...files].map((f) => loa
       if (s.replay) { // a recorded simulation: each body's pose per frame
         const demo = demos.shift(), length = (demo.frames - 1) / demo.fps;
         const r = replays[s.replay] = {
-          demo, length, look: cell.getObjectByName(s.look), nodes: demo.bodies.map((b) => cell.getObjectByName(b)),
+          id: s.id, demo, length, look: cell.getObjectByName(s.look), nodes: demo.bodies.map((b) => cell.getObjectByName(b)),
           ...schedules[s.replay](length, demo), belt: demo.belt && cell.getObjectByName('Belt').material.map,
           water: s.id === 'pour' ? createWater(cell, demo) : null,
         };
@@ -581,7 +598,7 @@ soundButton.addEventListener('click', () => {
 });
 function syncSound(t) {
   if (!sound?.buffer) return;
-  const running = soundOn && !paused && !hovered && !fast;
+  const running = soundOn && !paused && !fast && (!hovered || hovered.id === 'piano');
   if (!running) { if (sound.isPlaying) sound.stop(); return; }
   const heard = THREE.MathUtils.euclideanModulo(sound.context.currentTime - soundStart, piano.data.duration);
   if (!sound.isPlaying || Math.abs(heard - t) > 0.15) { // start, or catch up after a pause or a dropped frame
@@ -596,6 +613,10 @@ function syncSound(t) {
 // ---- captions: hovering a scene shows its caption and stops the ride; a tap (or click) adds its longer note ----
 const card = document.getElementById('caption');
 let hovered = null, detail = false, downAt = null;
+// While a caption is open the ride and the gaze stop, but the scene under it carries on: it plays on from where the lap
+// had it, hoverElapsed seconds further (looping its episode), and snaps back to the lap's pose when the caption closes.
+let hoverElapsed = 0;
+const onward = (id) => (hovered?.id === id ? hoverElapsed : 0);
 const raycaster = new THREE.Raycaster();
 function pick(e) { // the caption target under the pointer: nearest box hit (the cart, which you sit in, by its meshes)
   raycaster.setFromCamera(new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1), camera);
@@ -613,6 +634,7 @@ function pick(e) { // the caption target under the pointer: nearest box hit (the
   return best;
 }
 function showCaption(target, more = false) {
+  if (target?.id !== hovered?.id) hoverElapsed = 0;
   hovered = target;
   detail = more && !!CAPTIONS[target?.id]?.more;
   card.hidden = !target;
@@ -691,11 +713,12 @@ renderer.setAnimationLoop((time) => {
   timer.update(time);
   const dt = timer.getDelta();
   if (!paused && !hovered) lapTime = (lapTime + dt * (fast ? 3 : 1)) % LAP; // the ride stops while a caption is open
+  if (hovered) hoverElapsed += dt;
   for (const m of idleMixers) m.update(dt);
   woods?.update(dt); // the river flows
 
-  for (const { demo, nodes, played, belt, person, water } of Object.values(replays)) { // recorded sims on the lap clock (see schedules)
-    const seconds = played(lapTime), x = seconds * demo.fps, i = Math.min(Math.floor(x), demo.frames - 1), a = x - i, j = Math.min(i + 1, demo.frames - 1);
+  for (const { id, demo, length, nodes, played, belt, person, water } of Object.values(replays)) { // recorded sims on the lap clock (see schedules)
+    const seconds = onward(id) ? THREE.MathUtils.euclideanModulo(played(lapTime) + onward(id), length) : played(lapTime), x = seconds * demo.fps, i = Math.min(Math.floor(x), demo.frames - 1), a = x - i, j = Math.min(i + 1, demo.frames - 1);
     const A = demo.poses[i], B = demo.poses[j];
     nodes.forEach((node, b) => {
       const o = b * 7;
@@ -712,7 +735,7 @@ renderer.setAnimationLoop((time) => {
   if (desk) updateDesk(desk, dt);
 
   if (piano) { // each key is down while its note is held (pivot at the back: rotating about x dips the front)
-    const t = lapTime % piano.data.duration;
+    const t = (lapTime + onward('piano')) % piano.data.duration;
     for (const key of Object.values(piano.keys)) key.rotation.x = 0;
     for (const [on, off, midi] of piano.data.keys) {
       if (t >= on && t < off) piano.keys[midi].rotation.x = KEY_DIP[BLACK_KEYS.has(midi % 12) ? 'black' : 'white'] * Math.min(1, (t - on) / 0.03);
@@ -732,7 +755,7 @@ renderer.setAnimationLoop((time) => {
   }
 
   if (runner) { // along the trail; the stride phase comes from distance, so feet never slide
-    const d = runnerDistance(lapTime), u = d / trailLength;
+    const d = runnerDistance(lapTime + onward('runner')), u = d / trailLength;
     const p = trail.getPointAt(u), t = trail.getTangentAt(u);
     runner.person.position.copy(p);
     runner.person.rotation.y = Math.atan2(-t.x, -t.z); // the avatar faces -Z
@@ -751,14 +774,14 @@ renderer.setAnimationLoop((time) => {
     eye.getWorldPosition(camera.position);
     // A smoothed follower lags a moving target by (its angular speed) / GAZE_RATE, which is ~20 deg
     // when passing a scene up close; aiming that far ahead along the target's motion cancels it.
-    const g = autoGaze(), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-    if (gazeLast && dt > 0) {
+    const g = hovered ? null : autoGaze(), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)); // the gaze holds while a caption is open
+    if (g && gazeLast && dt > 0) {
       const k = 1 - Math.exp(-5 * dt);
       gazeRate.yaw += (wrap(g.yaw - gazeLast.yaw) / dt - gazeRate.yaw) * k;
       gazeRate.pitch += ((g.pitch - gazeLast.pitch) / dt - gazeRate.pitch) * k;
     }
     gazeLast = g;
-    if (!dragging && performance.now() / 1000 - lastLook > 2.5) {
+    if (g && !dragging && performance.now() / 1000 - lastLook > 2.5) {
       const lead = (r) => THREE.MathUtils.clamp(r / GAZE_RATE, -0.5, 0.5);
       const k = 1 - Math.exp(-GAZE_RATE * dt);
       const dy = wrap(g.yaw + lead(gazeRate.yaw) - yaw) * k, dp = (g.pitch + lead(gazeRate.pitch) - pitch) * k; // yaw the short way round
