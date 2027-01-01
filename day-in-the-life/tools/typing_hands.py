@@ -2,7 +2,7 @@
 are, for the avatar's 'typing' clip and the page's keyboard and screen.
 
 Input:  web/captions.js (the desk caption: the text he types, as a Python comment block)
-        web/assets/desk.glb (the keyboard: a node per key named by its KeyboardEvent.code, under 'keyboard')
+        models/desk.glb (the keyboard: a node per key named by its KeyboardEvent.code, under 'keyboard')
 Output: web/assets/typing_keys.json, what the page needs: key presses [code, down, up], the typed characters with their
         times (the screen shows the ones typed so far), and the editor's lines;
         blender/typing_hands.json, which the Blender IK solve reads to bake the 'typing' clip: per FPS frame each
@@ -24,7 +24,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 CAPTIONS = ROOT / "web" / "captions.js"
-DESK = ROOT / "web" / "assets" / "desk.glb"
+DESK = ROOT / "models" / "desk.glb"
 OUT = ROOT / "blender" / "typing_hands.json"
 OUT_KEYS = ROOT / "web" / "assets" / "typing_keys.json"
 

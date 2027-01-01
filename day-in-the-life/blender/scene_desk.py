@@ -44,7 +44,8 @@ from mathutils import Vector
 
 import avatar
 from avatar import FWD, UP, turn
-from shapes import PALETTE, box, cylinder, material
+from shapes import (PALETTE, cushion, cylinder, ellipsoid, lay_texture, material, mug, photo_material, shade_contacts,
+                    slab, soft_box, tube)
 
 TYPING_FRAMES = 48  # 2 s loop
 
@@ -76,9 +77,9 @@ SCREEN_W, SCREEN_H = 0.528, 0.297
 SCREEN_CENTRE = (0, 0.783, 1.02)
 
 PALETTE.update({
-    "wood": (0.72, 0.52, 0.34), "metal": (0.25, 0.25, 0.27), "chair": (0.80, 0.42, 0.30),
-    "mug": (0.95, 0.93, 0.85), "rug": (0.62, 0.70, 0.55),
-    "keycap": (0.10, 0.10, 0.11), "keycap_mod": (0.24, 0.24, 0.26), "keycap_accent": (0.85, 0.36, 0.18),
+    "aluminium": (0.72, 0.72, 0.73), "chrome": (0.80, 0.80, 0.81), "black": (0.018, 0.018, 0.02), "steel": (0.03, 0.03, 0.033),
+    "mug": (0.62, 0.60, 0.55), "coffee": (0.035, 0.015, 0.006),
+    "keycap": (0.028, 0.028, 0.031), "keycap_mod": (0.075, 0.075, 0.082), "keycap_accent": (0.62, 0.13, 0.03),
     "keyboard_case": (0.50, 0.50, 0.52),
 })
 
@@ -236,27 +237,67 @@ def screen_material():
     return mat
 
 
-def build_props():
-    cylinder("Rug", (0, 0.3, 0.003), 1.1, 0.006, "rug")
+def build_chair():
+    """An office chair: an upholstered seat and curved back on a gas lift and a five-star base with castors."""
+    y0 = -0.02
+    lay_texture(cushion("ChairSeat", (0, y0, SEAT_TOP - 0.035), (0.47, 0.45, 0.07), photo_material("wool", 0.95)), 0.3)
+    back = cushion("ChairBack", (0, 0, 0), (0.44, 0.06, 0.52), photo_material("wool", 0.95))
+    for v in back.data.vertices:
+        v.co.y += 0.35 * v.co.x ** 2 - 0.25 * v.co.z ** 2  # wraps round the shoulders, and rounds out at the waist
+    back.location = (0, -0.275, 0.76)
+    back.rotation_euler = (math.radians(6), 0, 0)
+    lay_texture(back, 0.3)
+    tube("ChairSpine", [(0, -0.10, SEAT_TOP - 0.085), (0, -0.25, SEAT_TOP - 0.075), (0, -0.325, 0.52), (0, -0.33, 0.72)], 0.016, "black")
+    soft_box("ChairPlate", (0, y0, SEAT_TOP - 0.085), (0.22, 0.24, 0.03), "black", 0.008)
+    cylinder("ChairPost", (0, y0, 0.27), 0.014, 0.24, "chrome")
+    cylinder("ChairSleeve", (0, y0, 0.17), 0.025, 0.18, "black")
+    cylinder("ChairBase", (0, y0, 0.095), 0.04, 0.05, "black")
+    for i in range(5):
+        a = 2 * math.pi * (i + 0.25) / 5
+        out = Vector((math.cos(a), math.sin(a), 0))
+        at = lambda r, z: Vector((0, y0, z)) + r * out
+        tube(f"ChairLeg{i}", [at(0.02, 0.095), at(0.15, 0.088), at(0.28, 0.066)], 0.014, "black")
+        for s in (-1, 1):
+            wheel = cylinder(f"Castor{i}{'LR'[s > 0]}", at(0.285, 0.026) + 0.013 * s * out.cross(UP), 0.026, 0.017, "black")
+            wheel.rotation_euler = (math.pi / 2, 0, a)
 
-    box("DeskTop", (0, 0.60, DESK_TOP - 0.015), (1.30, 0.70, 0.03), "wood")
-    for i, (x, y) in enumerate([(-0.6, 0.3), (0.6, 0.3), (-0.6, 0.9), (0.6, 0.9)]):
-        box(f"DeskLeg{i}", (x, y, 0.355), (0.04, 0.04, 0.71), "wood")
+
+def build_monitor():
+    x, y, z = SCREEN_CENTRE
+    soft_box("MonitorBody", (0, 0.80, z), (0.546, 0.03, 0.318), "black", 0.004)
+    soft_box("MonitorBulge", (0, 0.822, z - 0.02), (0.30, 0.03, 0.20), "black", 0.012)
+    soft_box("MonitorNeck", (0, 0.845, 0.87), (0.055, 0.016, 0.26), "aluminium", 0.005)
+    soft_box("MonitorFoot", (0, 0.82, DESK_TOP + 0.005), (0.24, 0.17, 0.010), "aluminium", 0.004)
+    build_screen()
+
+
+def build_props():
+    for name, roughness, metallic in (("aluminium", 0.35, 1), ("chrome", 0.12, 1), ("black", 0.45, 0), ("steel", 0.5, 0),
+                                      ("mug", 0.18, 0), ("coffee", 0.05, 0), ("keyboard_case", 0.35, 1), ("keycap", 0.55, 0),
+                                      ("keycap_mod", 0.55, 0), ("keycap_accent", 0.55, 0)):
+        bsdf = material(name).node_tree.nodes["Principled BSDF"]
+        bsdf.inputs["Roughness"].default_value, bsdf.inputs["Metallic"].default_value = roughness, metallic
+    lay_texture(slab("Rug", (0, 0.25, 0.004), (2.1, 1.7, 0.008), photo_material("wool", 0.95), 0.003), 0.45)
+
+    # An oak top on a powder-coated steel frame.
+    lay_texture(slab("DeskTop", (0, 0.60, DESK_TOP - 0.0125), (1.40, 0.70, 0.025), photo_material("oak", 0.42), 0.004, 0.07), 0.9, turned=True)
+    for i, (x, y) in enumerate([(-0.63, 0.31), (0.63, 0.31), (-0.63, 0.89), (0.63, 0.89)]):
+        soft_box(f"DeskLeg{i}", (x, y, 0.3575), (0.045, 0.045, 0.715), "steel", 0.004)
+    for x in (-0.63, 0.63):
+        soft_box(f"DeskRail{x:g}", (x, 0.60, 0.695), (0.04, 0.54, 0.04), "steel", 0.004)
+    soft_box("DeskBeam", (0, 0.89, 0.695), (1.22, 0.04, 0.04), "steel", 0.004)
 
     build_keyboard()
-    box("MonitorBody", (0, 0.80, 1.02), (0.56, 0.03, 0.34), "metal")
-    build_screen()
-    box("MonitorNeck", (0, 0.83, 0.82), (0.04, 0.03, 0.16), "metal")
-    box("MonitorFoot", (0, 0.80, 0.745), (0.22, 0.14, 0.01), "metal")
-    cylinder("Mug", (0.45, 0.42, 0.79), 0.04, 0.10, "mug")
-
-    box("ChairSeat", (0, -0.02, SEAT_TOP - 0.025), (0.46, 0.44, 0.05), "chair")
-    box("ChairBack", (0, -0.25, 0.72), (0.46, 0.04, 0.50), "chair")
-    cylinder("ChairPost", (0, -0.02, 0.21), 0.03, 0.40, "metal")
-    cylinder("ChairBase", (0, -0.02, 0.02), 0.25, 0.03, "metal")
+    build_monitor()
+    mouse = ellipsoid("Mouse", (0.37, 0.385, DESK_TOP + 0.006), (0.031, 0.055, 0.032), "black")
+    for v in mouse.data.vertices:
+        v.co.z = max(v.co.z, -0.005)
+    mug("Mug", (0.52, 0.56, DESK_TOP + 0.045), "mug", "coffee", -30)
+    build_chair()
 
 
 if __name__ == "__main__":
     avatar.reset_scene()
     build_props()
+    shade_contacts(skip=("Screen", "keyboard"))
     avatar.export("desk")

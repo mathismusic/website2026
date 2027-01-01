@@ -16,7 +16,6 @@ as in the pour cell, plus a floor mat in the robot cell's style; both are static
 import json
 import math
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # Blender doesn't add the script's dir
@@ -28,7 +27,7 @@ import numpy as np
 import avatar
 from export_twoarm_demo import node_name
 from scene_pour import decode, joined
-from scene_robot import box, dark_wood, pbr, top_uv, walnut_texture, wood_material
+from scene_robot import box, concrete_pad, dark_wood, pbr, top_uv, wood_material
 
 SRC = Path(__file__).resolve().parent.parent / "robot_source" / "two_arm_ragger" / "scene_meshes.json"
 SMOOTH_ANGLE = math.radians(30)  # edges sharper than this stay sharp; the rest is smooth-shaded
@@ -63,7 +62,7 @@ def material(body, rgb):
         mat.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = GOAL_ALPHA
         return mat
     if body == TABLE:  # the sim's table has no material (drawn white): the other cells' walnut
-        return wood_material(walnut_texture(Path(tempfile.gettempdir()) / "walnut.jpg"))
+        return wood_material()
     name, roughness, metallic, coat = ARM_MATERIALS[tuple(round(c, 3) for c in rgb)]
     return pbr(name, linear(rgb), roughness, metallic=metallic, coat=coat)
 
@@ -101,7 +100,7 @@ def build():
     by_body[TABLE] = by_body.pop("static")  # the npz's mesh_keys leave the table blank and draw it under "static"
     for body in scene["body_names"]:
         body_object(body, by_body[body], scene["mesh_q"], TABLE_POS if body == TABLE else np.zeros(3))
-    top_uv(bpy.data.objects[node_name(TABLE)])  # the walnut boards run along the table's x
+    top_uv(bpy.data.objects[node_name(TABLE)])  # the grain runs along the table's x
     table, _ = decode(by_body[TABLE][0], scene["mesh_q"])  # env frame
     base, _ = decode(by_body["arm0/iiwa7_base_link"][0], scene["mesh_q"])  # base frame, z up
     table_frame(table.min(0), table.max(0))
@@ -122,12 +121,11 @@ def table_frame(table_lo, table_hi):
 
 
 def floor_mat(table_lo, table_hi, base_radius):
-    """The robot cell's floor mat, on the floor (z = 0), under the table and both arm bases (base_radius: the
+    """The robot cell's concrete pad, on the floor (z = 0), under the table and both arm bases (base_radius: the
     base's footprint radius about its vertical axis, so the bound holds whatever the base's yaw)."""
     lo = np.minimum(table_lo[:2], np.min(BASES, axis=0) - base_radius) - MAT_MARGIN
     hi = np.maximum(table_hi[:2], np.max(BASES, axis=0) + base_radius) + MAT_MARGIN
-    mat = box("FloorMat", (*(lo + hi) / 2, 0.004), (*(hi - lo), 0.008), pbr("mat", (0.035, 0.04, 0.045), 0.9), bevel=0.004)
-    joined([mat], "FloorMat")
+    joined([concrete_pad((lo + hi) / 2, hi - lo, floor=0)], "FloorMat")
 
 
 if __name__ == "__main__":

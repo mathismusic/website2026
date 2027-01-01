@@ -11,7 +11,6 @@ Geometry constants are copied from newton_finray_cube_stack / finray_cube_stack_
 """
 import math
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # Blender doesn't add the script's dir
@@ -21,6 +20,7 @@ import numpy as np
 from mathutils import Matrix, Quaternion
 
 import avatar
+from shapes import lay_texture, photo_material
 
 MESHES = Path(__file__).resolve().parent.parent / "robot_source" / "meshes"
 BENCH_HEIGHT = 0.615  # puts the table top (0.135 above the base) at 0.75 m; must match main.js
@@ -141,48 +141,19 @@ def build_robot():
     enpire_finger("panda_rightfinger", finger)
 
 
-def value_noise(rng, cells, shape):
-    """Smooth random field: a (cells_y+1, cells_x+1) grid of random values, linearly upsampled."""
-    h, w = shape
-    grid = rng.random((cells[1] + 1, cells[0] + 1))
-    xs, ys = np.linspace(0, cells[0], w), np.linspace(0, cells[1], h)
-    rows = np.array([np.interp(xs, np.arange(cells[0] + 1), r) for r in grid])
-    return np.array([np.interp(ys, np.arange(cells[1] + 1), c) for c in rows.T]).T
+def wood_material():
+    return photo_material("walnut", 0.4)
 
 
-def walnut_texture(path, w=1024, h=512, planks=5, seed=3):
-    """Butcher-block walnut: `planks` boards along u, each with its own growth rings (dark latewood
-    lines warped by noise), fine fibre streaks, and a dark seam between boards. Saved as a JPEG."""
-    rng = np.random.default_rng(seed)
-    v = np.linspace(0, 1, h)[:, None]
-    board = np.minimum((v * planks).astype(int), planks - 1)
-    offset, shade = rng.random(planks)[board], 0.85 + 0.3 * rng.random(planks)[board]
-    warp = 0.6 * value_noise(rng, (3, 6), (h, w)) + 0.25 * value_noise(rng, (10, 24), (h, w))
-    rings = (v * planks * 3.0 + offset * 7 + warp * 1.6) % 1.0
-    tone = 0.45 + 0.55 * (1 - np.abs(np.sin(np.pi * rings)) ** 6)  # thin dark lines in light wood
-    fibres = 0.88 + 0.12 * value_noise(rng, (90, 240), (h, w))
-    seam = np.where(np.abs((v * planks + 0.5) % 1.0 - 0.5) > 0.494, 0.45, 1.0)
-    t = np.clip(tone * fibres * shade * seam, 0, 1)[..., None]
-    light, dark = np.array([0.66, 0.44, 0.26]), np.array([0.25, 0.13, 0.06])  # display (sRGB) colours
-    rgb = dark + (light - dark) * t
-    img = bpy.data.images.new("walnut", w, h)
-    img.pixels.foreach_set(np.concatenate([rgb[::-1], np.ones((h, w, 1))], axis=2).astype(np.float32).ravel())
-    img.filepath_raw, img.file_format = str(path), "JPEG"
-    img.save()
-    return img
-
-
-def wood_material(img):
-    mat = pbr("walnut", (1, 1, 1), 0.5, coat=0.12)  # oiled, a light satin lacquer
-    nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    tex = nodes.new("ShaderNodeTexImage")
-    tex.image = img
-    links.new(tex.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
-    return mat
+def concrete_pad(center, size, floor=FLOOR_Z):
+    """The slab the cell stands on, flush with the grass: its top is 8 mm above the floor."""
+    pad = box("FloorMat", (*center, floor + 0.004), (*size, 0.008), photo_material("concrete", 0.9), bevel=0.004)
+    lay_texture(pad, 1.8)
+    return pad
 
 
 def top_uv(obj):
-    """Planar UVs over the top's footprint (u along the table's length), so the boards run lengthwise;
+    """Planar UVs over the top's footprint (u along the table's length), so the grain runs lengthwise;
     the sides get the same projection, which reads as end grain."""
     me = obj.data
     uv = me.uv_layers.active or me.uv_layers.new()
@@ -196,8 +167,7 @@ def top_uv(obj):
 def build_cell():
     for name, rgb in (("cube_red", (1.0, 0.03, 0.02)), ("cube_green", (0.05, 0.90, 0.10))):
         box(name, (0, 0, 0), (CUBE_EDGE,) * 3, pbr(name, rgb, 0.35, coat=0.3, glow=0.25), bevel=0.003)
-    img = walnut_texture(Path(tempfile.gettempdir()) / "walnut.jpg")
-    top = box("Table", TABLE_CENTER, TABLE_SIZE, wood_material(img), bevel=0.012)
+    top = box("Table", TABLE_CENTER, TABLE_SIZE, wood_material(), bevel=0.012)
     top_uv(top)
 
     # Dark walnut legs and apron under the top.
@@ -213,11 +183,11 @@ def build_cell():
         y = cy * (TABLE_SIZE[1] / 2 - 0.075)
         box(f"Apron{i}", (x, y, under - 0.05), (sx, sy, 0.09), dark_wood(), bevel=0.004)
 
-    # The robot on a steel pedestal with base and top plates, all on a dark floor mat.
+    # The robot on a steel pedestal with base and top plates, all on a concrete pad.
     box("Pedestal", (0.0, 0.0, FLOOR_Z / 2), (0.18, 0.18, BENCH_HEIGHT - 0.04), steel(), bevel=0.01)
     box("PedestalTop", (0.0, 0.0, -0.01), (0.26, 0.26, 0.02), steel(), bevel=0.004)
     box("PedestalFoot", (0.0, 0.0, FLOOR_Z + 0.015), (0.42, 0.42, 0.03), steel(), bevel=0.006)
-    box("FloorMat", (0.65, 0.0, FLOOR_Z + 0.004), (2.5, 1.7, 0.008), pbr("mat", (0.035, 0.04, 0.045), 0.9), bevel=0.004)
+    concrete_pad((0.65, 0.0), (2.5, 1.7))
 
 
 if __name__ == "__main__":

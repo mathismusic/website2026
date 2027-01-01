@@ -1,5 +1,5 @@
 """tools/typing_hands.py: Krishna typing his desk caption, keystroke by keystroke, before the IK solve.
-Build first:  python tools/typing_hands.py   (needs web/assets/desk.glb with its keyboard)
+Build first:  python tools/typing_hands.py   (needs models/desk.glb with its keyboard)
 """
 import json
 import sys

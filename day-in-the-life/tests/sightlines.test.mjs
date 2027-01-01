@@ -1,7 +1,7 @@
 // web/sightlines.js: when a plant hides a sightline, and plan distances to a point set.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blocksSight, nearestDistance } from '../web/sightlines.js';
+import { blocksSight, nearestTo } from '../web/sightlines.js';
 
 const line = [[0, 1.5, 0, 10, 1.5, 0]]; // eye at 1.5 m looking 10 m along +x, level
 
@@ -26,8 +26,19 @@ test('beyond either end the distance is to the endpoint', () => {
   assert.equal(blocksSight(line, 10.8, 0, 1.0, 6), true);  // 0.8 m past the target, within reach
 });
 
-test('nearestDistance', () => {
-  assert.equal(nearestDistance([0, 0, 3, 4], 3, 0), 3);
-  assert.equal(nearestDistance([0, 0, 3, 4], 6, 8), 5);
-  assert.equal(nearestDistance([], 1, 1), Infinity);
+test('nearestTo finds the nearest point', () => {
+  assert.equal(nearestTo([0, 0, 3, 4])(3, 0), 3);
+  assert.equal(nearestTo([0, 0, 3, 4])(6, 8), 5);
+  assert.equal(nearestTo([])(1, 1), Infinity);
+});
+
+test('nearestTo skips no point that matters: it equals a plain search, on a curve with an uneven step and a break in it', () => {
+  const points = [];
+  for (let i = 0; i < 400; i++) { const a = (i / 400) ** 1.5 * 9; points.push(4 * a * Math.cos(a) + (i > 250 ? 15 : 0), 3 * a * Math.sin(a)); }
+  const nearest = nearestTo(points);
+  for (let x = -80; x <= 80; x += 3.7) for (let z = -80; z <= 80; z += 4.1) {
+    let best = Infinity;
+    for (let i = 0; i < points.length; i += 2) best = Math.min(best, Math.sqrt((points[i] - x) ** 2 + (points[i + 1] - z) ** 2));
+    assert.equal(nearest(x, z), best);
+  }
 });

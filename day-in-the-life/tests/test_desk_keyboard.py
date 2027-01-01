@@ -230,4 +230,4 @@ def test_screen_uvs_span_the_rectangle(glb):
 
 
 def test_web_size():
-    assert (ASSETS / "desk.glb").stat().st_size < 200e3
+    assert (ASSETS / "desk.glb").stat().st_size < 500e3

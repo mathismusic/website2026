@@ -5,6 +5,7 @@ import numpy as np
 from pygltflib import GLTF2
 
 ASSETS = Path(__file__).resolve().parent.parent / "web" / "assets"
+MODELS = Path(__file__).resolve().parent.parent / "models"  # as Blender exports them; tools/pack_assets.mjs packs them into ASSETS
 VRM_REQUIRED = [
     "hips", "spine", "head",
     "leftUpperArm", "leftLowerArm", "leftHand", "rightUpperArm", "rightLowerArm", "rightHand",
@@ -13,7 +14,7 @@ VRM_REQUIRED = [
 
 
 def load(name):
-    return GLTF2().load(str(ASSETS / f"{name}.glb"))
+    return GLTF2().load(str(MODELS / f"{name}.glb"))
 
 
 def nodes_by_name(g):

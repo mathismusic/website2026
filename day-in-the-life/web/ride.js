@@ -1,18 +1,22 @@
 // Coaster physics along a fixed track: one degree of freedom (distance s along the rails), so
 // Newton's second law along the tangent is the whole story. No three.js here, so node can test it.
+// What moves is the car's centre of mass, which rides above the rails: where the track rolls, it takes a different
+// (shorter or longer) path than the wheels, and rises and falls by a different amount.
 //
 //   m dv/dt = -m g sin(pitch) - 1/2 rho CdA v^2 - mu N + F_drive
 //
-// integrated in distance with q = v^2/2 (kinetic energy per kg), since dq/ds = dv/dt:
+// integrated in distance with q = v^2/2 (kinetic energy per kg; v of the centre of mass), since dq/ds = dv/dt:
 //   dq/ds = -g dy/ds - (rho CdA / m) q - mu N/m + a_drive
 //
 // Inputs are arrays over N+1 arc-length samples of a CLOSED track (sample N is sample 0 again):
-//   ds          sample spacing (m)
-//   y[i]        rail height (m)
-//   tangent[i]  unit tangent {x, y, z}                       (pitch: sin = tangent.y)
+//   ds          sample spacing along the rails (m)
+//   y[i]        the centre of mass's height (m)
+//   stretch[i]  metres it moves per metre of rail (1 if omitted)
+//   tangent[i]  its path's unit tangent {x, y, z}            (pitch: sin = tangent.y)
 //   curvature[i] dT/ds {x, y, z}, points to the centre of the bend, magnitude 1/radius
 //   zones       [{ kind: 'lift' | 'brake' | 'booster', from, to, speed, maxAccel, dwell }]
-//               sample indices; a zone covers segments from..to-1 and may wrap past N. `dwell` (s,
+//               sample indices; a zone covers segments from..to-1 and may wrap past N. `speed` is along the
+//               rails: a number, or an array with one per sample. `dwell` (s,
 //               optional) holds the car at the zone's end without changing its speed: the chain
 //               pausing with the car at the top of the lift, say. It only adds time.
 //   bank[i]     optional cart roll (rad), same sign as main.js (up = up0 cos + right0 sin)
@@ -43,22 +47,22 @@ function wheelLoad(q, g, slope, k) {
 //                  maxAccel from where it was (not from after gravity); a faster car coasts.
 //   brake:         can only slow, down to its target.
 //   booster (tyre drive): pushes or holds back toward its target.
-function drive(zone, qPrev, qFree, ds) {
+function drive(zone, i, stretch, qPrev, qFree, ds) {
   if (!zone) return qFree;
-  const qTarget = zone.speed ** 2 / 2, step = (zone.maxAccel ?? Infinity) * ds;
+  const qTarget = ((zone.speed[i] ?? zone.speed) * stretch) ** 2 / 2, step = (zone.maxAccel ?? Infinity) * ds;
   if (zone.kind === 'lift') return Math.max(qFree, Math.min(qTarget, qPrev + step));
   if (zone.kind === 'brake') return qFree > qTarget ? Math.max(qTarget, qFree - step) : qFree;
   return Math.min(Math.max(qTarget, qFree - step), qFree + step);
 }
 
-export function simulateRide({ ds, y, tangent, curvature, zones, bank, params = {} }) {
+export function simulateRide({ ds, y, stretch = y.map(() => 1), tangent, curvature, zones, bank, params = {} }) {
   const p = { ...DEFAULTS, ...params };
   const N = y.length - 1;
   const lift = zones.find((z) => z.kind === 'lift');
   const start = p.start ?? lift?.to ?? 0;
-  const q0 = (p.v0 ?? lift?.speed) ** 2 / 2;
+  const q0 = ((p.v0 ?? lift?.speed) * stretch[start]) ** 2 / 2;
   const qStall = V_STALL ** 2 / 2;
-  const losses = (q, i) => (p.rho * p.cdA / p.mass) * q + p.mu * wheelLoad(q, p.g, tangent[i].y, curvature[i]);
+  const losses = (q, i) => stretch[i] * ((p.rho * p.cdA / p.mass) * q + p.mu * wheelLoad(q, p.g, tangent[i].y, curvature[i]));
 
   // Integrate once around from `start`; ledger entries are cumulative from there (J).
   const q = new Array(N + 1), lossCum = new Array(N + 1), driveCum = new Array(N + 1);
@@ -74,7 +78,7 @@ export function simulateRide({ ds, y, tangent, curvature, zones, bank, params = 
     const lossStep = ds * (l1 + l2) / 2;
     const qFree = qi - dyg - lossStep;
     const zone = zoneAt(zones, i, N);
-    let qNext = drive(zone, qi, qFree, ds);
+    let qNext = drive(zone, j, stretch[j], qi, qFree, ds);
     if (zone) driveByKind[zone.kind] += p.mass * (qNext - qFree);
     if (qNext < qStall) {
       // Keep the car crawling, and add up the energy that took: over a stalled stretch, that energy
@@ -90,10 +94,10 @@ export function simulateRide({ ds, y, tangent, curvature, zones, bank, params = 
     qi = qNext;
     if (j !== start) { q[j] = qi; lossCum[j] = loss; driveCum[j] = work; }
   }
-  const closure = Math.sqrt(2 * qi) - Math.sqrt(2 * q0); // arrival speed back at `start` vs v0: ~0 if the lift resets it
+  const closure = (Math.sqrt(2 * qi) - Math.sqrt(2 * q0)) / stretch[start]; // arrival speed back at `start` vs v0: ~0 if the lift resets it
   q[N] = q[0]; lossCum[N] = lossCum[0]; driveCum[N] = driveCum[0];
 
-  const v = q.map((x) => Math.sqrt(2 * x));
+  const v = q.map((x, i) => Math.sqrt(2 * x) / stretch[i]); // along the rails
   const dwell = new Array(N).fill(0);
   for (const z of zones) if (z.dwell) dwell[z.to % N] += z.dwell;
   const t = [0];
@@ -110,8 +114,8 @@ export function simulateRide({ ds, y, tangent, curvature, zones, bank, params = 
   // Felt G = (acceleration - gravity) / g, split along the track and across it. a_t = dq/ds.
   const gLongitudinal = [], gVerticalFlat = [], gLateralFlat = [], bankZeroLateral = [], gVertical = [], gLateral = [];
   for (let i = 0; i <= N; i++) {
-    const T = tangent[i], k = curvature[i], v2 = v[i] ** 2;
-    const at = (q[(i + 1) % N] - q[(i - 1 + N) % N]) / (2 * ds);
+    const T = tangent[i], k = curvature[i], v2 = 2 * q[i];
+    const at = (q[(i + 1) % N] - q[(i - 1 + N) % N]) / (2 * ds * stretch[i]);
     const right0 = { x: -T.z, y: 0, z: T.x }; // T x y_hat, horizontal
     const rn = Math.hypot(right0.x, right0.z) || 1;
     right0.x /= rn; right0.z /= rn;

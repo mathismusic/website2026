@@ -1,10 +1,12 @@
 """web/main.js's ride timing constants against the data they stand for: the robot loop's crawl is solved from the
-press and pour episodes' timings, and the lap from the piano passage (which the desk's typing loops on too)."""
+press and pour episodes' timings, the lap from the runner's trail; the piano and the typing keep clocks of their own."""
 import json
 import re
 from pathlib import Path
 
 import pytest
+
+from gltf_utils import duration, load
 
 ROOT = Path(__file__).resolve().parent.parent
 MAIN = (ROOT / "web" / "main.js").read_text()
@@ -32,6 +34,13 @@ def test_the_pour_constants_match_its_episode():
     assert const("POUR_FROM") < first_water  # all of the water is in view
 
 
-def test_the_lap_is_the_piano_passage_and_the_typing_loop():
-    assert const("LAP_TARGET") == pytest.approx(demo("piano_keys.json")["duration"])
-    assert const("LAP_TARGET") == pytest.approx(demo("typing_keys.json")["duration"])
+def test_the_piano_and_the_typing_loop_on_their_own_clocks_seamlessly():
+    """The keys, and the hands on them, share one length, so they stay together however often they loop; the lap is another."""
+    avatar = load("avatar")
+    for clip, keys in (("piano", "piano_keys.json"), ("typing", "typing_keys.json")):
+        assert duration(avatar, clip) == pytest.approx(demo(keys)["duration"], abs=1 / 24)
+
+
+def test_the_lap_is_the_runner_twice_round_the_trail_at_a_six_minute_mile():
+    assert "const LAP_TARGET = RUNNER_LAPS * trailLength / V_RUN;" in MAIN
+    assert "const V_RUN = 1609.344 / 360;" in MAIN and const("RUNNER_LAPS") == 2

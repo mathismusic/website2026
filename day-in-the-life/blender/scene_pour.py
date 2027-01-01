@@ -15,7 +15,6 @@ import base64
 import json
 import math
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # Blender doesn't add the script's dir
@@ -24,8 +23,8 @@ import bpy
 import numpy as np
 
 import avatar
-from scene_robot import (BENCH_HEIGHT, FLOOR_Z, box, dark, dark_wood, join_selected, orange, pbr, steel, top_uv,
-                         walnut_texture, wood_material)
+from scene_robot import (BENCH_HEIGHT, FLOOR_Z, box, concrete_pad, dark, dark_wood, join_selected, orange, pbr, steel, top_uv,
+                         wood_material)
 
 SRC = Path(__file__).resolve().parent.parent / "robot_source" / "pour" / "scene_meshes.json"
 SMOOTH_ANGLE = math.radians(30)  # edges sharper than this stay sharp; the rest is smooth-shaded
@@ -41,7 +40,7 @@ def material(body, rgb):
         mat.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.25
         return mat
     if body == "static":
-        return wood_material(walnut_texture(Path(tempfile.gettempdir()) / "walnut.jpg"))
+        return wood_material()
     if body.endswith("hand") and min(rgb) > 0.75:  # the hand's 42 x 42 x 23 mm box: the wrist camera (D405)
         return pbr("d405", (0.55, 0.56, 0.58), 0.4)
     panda = body.startswith("panda")
@@ -88,7 +87,7 @@ def build():
             body_object(name, by_body[name], scene["mesh_q"])
         else:  # fr3_link8 (the flange) has no visual mesh: an empty node the page still poses
             bpy.context.collection.objects.link(bpy.data.objects.new(name, None))
-    top_uv(bpy.data.objects["static"])  # the walnut boards run along the table's x
+    top_uv(bpy.data.objects["static"])  # the grain runs along the table's x
     p, _ = decode(by_body["static"][0], scene["mesh_q"])
     build_stand(p.min(0), p.max(0))
 
@@ -105,7 +104,7 @@ def joined(parts, name):
 
 def build_stand(table_lo, table_hi):
     """The robot cell's pedestal (column, top plate, foot plate) under each base, its table legs and apron
-    under the table (its underside is table_lo z), and a floor mat under everything; the floor is z = FLOOR_Z."""
+    under the table (its underside is table_lo z), and a concrete pad under everything; the floor is z = FLOOR_Z."""
     parts = []
     for i, (x, y) in enumerate(BASES):
         parts += [box(f"Pedestal{i}", (x, y, FLOOR_Z / 2), (0.18, 0.18, BENCH_HEIGHT - 0.04), steel(), bevel=0.01),
@@ -126,8 +125,7 @@ def build_stand(table_lo, table_hi):
 
     lo = np.minimum(table_lo[:2], np.min(BASES, axis=0) - 0.21) - MAT_MARGIN  # 0.21: half a pedestal foot
     hi = np.maximum(table_hi[:2], np.max(BASES, axis=0) + 0.21) + MAT_MARGIN
-    mat = box("FloorMat", (*(lo + hi) / 2, FLOOR_Z + 0.004), (*(hi - lo), 0.008), pbr("mat", (0.035, 0.04, 0.045), 0.9), bevel=0.004)
-    joined([mat], "FloorMat")
+    joined([concrete_pad((lo + hi) / 2, hi - lo)], "FloorMat")
 
 
 if __name__ == "__main__":

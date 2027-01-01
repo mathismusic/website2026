@@ -1,4 +1,4 @@
-"""Build the shared avatar with every motion clip -> web/assets/avatar.glb.
+"""Build the shared avatar with every motion clip -> models/avatar.glb.
 
 Run:  blender -b --factory-startup -P blender/build_avatar.py
 
@@ -18,6 +18,7 @@ import avatar
 import avatar_piano
 import avatar_typing
 import scene_boulder
+import scene_cart
 import scene_reading
 import scene_teleop
 import scene_woods
@@ -37,5 +38,6 @@ avatar.record_clip(arm, scene_woods.run_pose, scene_woods.RUN_FRAMES, "run")
 avatar.record_clip(arm, scene_reading.reading_pose, scene_reading.READING_FRAMES, "reading")
 avatar.record_clip(arm, scene_teleop.teleop_pose, scene_teleop.TELEOP_FRAMES, "teleop")  # robot cell's frame
 avatar.record_clip(arm, *avatar_piano.clip(), "piano")  # piano's frame, from the piano plan
+avatar.record_clip(arm, scene_cart.riding_pose, scene_cart.RIDE_FRAMES, "ride")  # the car's frame
 arm.animation_data.action = None  # export the rest pose as the default, not the last clip
 avatar.export("avatar")

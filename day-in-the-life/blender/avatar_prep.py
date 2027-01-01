@@ -556,6 +556,7 @@ SLEEVE_CUT = 0.35  # the rolled sleeve ends this fraction of the way from elbow 
 CUFF = [(0.000, "skin", 0.002), (0.002, "sleeve", 0.002), (-0.010, "sleeve", 0.010), (-0.035, "sleeve", 0.011),
         (-0.050, "sleeve", 0.007), (-0.056, "sleeve", -0.002)]  # rings: (axial offset from the cut, radius base, extra)
 SECTORS = 24
+CUFF_PATCH = (0.03, 0.16)  # the cuff's fabric in the outfit's texture (along the arm, round it), at the sleeves' scale
 
 
 def forearm_coords(p, J, x):
@@ -574,7 +575,7 @@ def drop_faces(part, bad_face):
 def roll_sleeves(body, outfit, J, cuff_uv):
     """Cut the shirt sleeves at SLEEVE_CUT down the forearm, uncover the skin below, and wrap a rolled cuff (a thick
     tube from the cut up toward the elbow) round each sleeve end. The cuff takes its weights from the nearest sleeve
-    vertex and a plain patch of shirt fabric (cuff_uv: (u0, v0, size)) for its texture."""
+    vertex and a patch of shirt fabric (cuff_uv: its corner, CUFF_PATCH its size) for its texture."""
     new_v, new_t, new_uv, new_w = [], [], [], []
     for x in ("l", "r"):
         L = np.linalg.norm(J[f"{x}-hand"] - J[f"{x}-elbow"])
@@ -607,7 +608,7 @@ def roll_sleeves(body, outfit, J, cuff_uv):
         ring_pts = np.array(ring_pts)
         sleeve_idx = np.flatnonzero(arm_o & (s_o < cut + 0.01) & (s_o > cut - 0.08))
         nearest = sleeve_idx[np.argmin(np.linalg.norm(outfit["verts"][sleeve_idx][None] - ring_pts[:, None], axis=2), 1)]
-        uv = np.array([[cuff_uv[0] + cuff_uv[2] * k / SECTORS, cuff_uv[1] + cuff_uv[2] * i / len(CUFF)]
+        uv = np.array([[cuff_uv[0] + CUFF_PATCH[0] * i / (len(CUFF) - 1), cuff_uv[1] + CUFF_PATCH[1] * k / SECTORS]
                        for i in range(len(CUFF)) for k in range(cols)])
         tris = []
         for i in range(len(CUFF) - 1):
@@ -623,6 +624,20 @@ def roll_sleeves(body, outfit, J, cuff_uv):
     outfit["tris"] = np.concatenate([outfit["tris"], np.array(new_t)])
     outfit["uvs"] = np.concatenate([outfit["uvs"], np.array(new_uv)])
     outfit["uv_idx"] = np.concatenate([outfit["uv_idx"], -np.ones((len(new_t), 3), dtype=int)])
+
+
+def plainest_patch(texture, mask, size):
+    """The (u, v) corner of the size = (du, dv) patch wholly inside mask where the texture's brightness varies least."""
+    n = len(mask)
+    w, h = (round(d * n) for d in size)
+    def window_sum(a):
+        c = np.pad(a.astype(float), ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+        return c[h:, w:] - c[:-h, w:] - c[h:, :-w] + c[:-h, :-w]
+    lum = texture[..., :3].mean(-1)
+    variance = window_sum(lum ** 2) / (w * h) - (window_sum(lum) / (w * h)) ** 2
+    variance[window_sum(~mask) > 0.5] = np.inf
+    y, x = np.unravel_index(variance.argmin(), variance.shape)
+    return x / n, y / n
 
 
 def beard_shell(body, thickness=0.0035):
@@ -804,7 +819,7 @@ def main(data, assets):
     body, outfit = parts["Body"], parts["Outfit"]
 
     # the shirt: outfit UV islands that are not the jeans (below the waist and inside the hips' width: legs, waistband,
-    # belt); a plain patch of its biggest island for the cuffs
+    # belt)
     isl = uv_islands(outfit["uv_idx"])
     waist = (J["spine-4"][2] + J["spine-2"][2]) / 2
     centres = outfit["verts"][outfit["tris"]].mean(1)
@@ -812,29 +827,28 @@ def main(data, assets):
     for lab in np.unique(isl):
         c = centres[isl == lab]
         shirt_face[isl == lab] = not (np.median(c[:, 2]) < waist and np.median(np.abs(c[:, 0])) < 1.4 * J["r-upper-leg"][0])
-    big = np.bincount(isl[shirt_face]).argmax()
-    centre = outfit["uvs"][isl == big].mean((0, 1))
-    cuff_uv = (centre[0] - 0.015, centre[1] - 0.015, 0.03)
     shirt_px, cover = rasterize(outfit["uvs"], np.repeat(shirt_face[:, None, None], 3, 1).astype(float), 2048)
+    on_shirt = shirt_px[..., 0] > 0.5
     shirt_px, _ = dilate(shirt_px, cover, 6)
     shirt_mask = shirt_px[..., 0] > 0.5
+    src = lambda rel: load_image(Path(assets) / rel)
+    suit = "clothes/male_casualsuit01/male_casualsuit01"
+    cloth = outfit_texture(src(suit + "_diffuse.png"), src(suit + "_ao.png"), shirt_mask)
 
-    roll_sleeves(body, outfit, J, cuff_uv)
+    roll_sleeves(body, outfit, J, plainest_patch(cloth, on_shirt, CUFF_PATCH))
     compact(body, ~body["hidden"][body["tris"]].all(1))  # faces wholly under clothes go
     parts["Beard"] = beard_shell(body)
     parts["Hair"] = head_apply.stock_hair(parts["Hair"], J)  # short01 shaped to his silhouettes
     parts.update(head_apply.head_parts_skinned(J, order, hair=False))  # the fitted glasses and lens
 
     # textures
-    src = lambda rel: load_image(Path(assets) / rel)
     skin = skin_texture(src(TEXTURES["skin.jpg"][0]), src("skins/young_african_male/young_darkskinned_male_diffuse.png"))
     skin, beard = paint_beard(skin, body)
     skin = head_apply.composite_skin(skin)  # body toned to his photo neck, photo head and neck laid over it
     save_image(skin, OUT / "skin.jpg", 90)
     save_image(beard, OUT / "beard.png")
-    rel = "clothes/male_casualsuit01/male_casualsuit01"
-    save_image(shrink(outfit_texture(src(rel + "_diffuse.png"), src(rel + "_ao.png"), shirt_mask), 2), OUT / "outfit.jpg", 88)
-    save_image(shrink(src(rel + "_normal.png"), 2), OUT / "outfit_normal.jpg", 92)
+    save_image(shrink(cloth, 2), OUT / "outfit.jpg", 88)
+    save_image(shrink(src(suit + "_normal.png"), 2), OUT / "outfit_normal.jpg", 92)
     for name, (rel_path, k) in TEXTURES.items():
         if name == "skin.jpg":
             continue

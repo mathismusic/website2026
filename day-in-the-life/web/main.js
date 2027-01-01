@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
-import { buildWoods, trail, river, RIVER_WIDTH, CYCLE_DIST } from './woods.js';
-import { blocksSight, nearestDistance } from './sightlines.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buildWoods, loadNature, trail, CYCLE_DIST } from './woods.js';
+import { createLight, SUN_DIRECTION, HAZE } from './light.js';
+import { blocksSight, nearestTo } from './sightlines.js';
 import { simulateRide } from './ride.js';
+import { createPace } from './pace.js';
 import { oncePerLap, backToBack } from './replay.js';
 import { createWater } from './pour.js';
+import { corkscrew } from './corkscrew.js';
+import { buildTrack } from './track.js';
 import { CAPTIONS } from './captions.js';
 
 // Each scene's GLB has its origin at the scene centre (Y-up, character facing -Z).
@@ -15,7 +18,7 @@ import { CAPTIONS } from './captions.js';
 // `look` is the bone the rider's gaze is drawn to; `id` keys its caption in captions.js.
 const SCENES = [
   // Krishna at his desk typing his own caption into a code editor (web/assets/typing_keys.json: every key press and
-  // character, one lap long); the keyboard's keys and the monitor follow the same timeline.
+  // character, looping on its own clock); the keyboard's keys and the monitor follow the same timeline.
   { id: 'desk', file: 'desk.glb', clip: 'typing', typing: 'typing_keys.json', look: 'head', position: [0, 0, 0], yaw: 0 },
   // The climber is switched off until the climbing itself is fixed; the piano has its spot.
   // { id: 'boulder', file: 'boulder.glb', clip: 'ascent', look: 'chest', pingPong: true, position: [-5, 0, -6], yaw: Math.PI / 2 },
@@ -26,16 +29,16 @@ const SCENES = [
   // bounding box at ~7 km/h). Raised by the bench height (must match BENCH_HEIGHT in
   // blender/scene_robot.py); yaw lines the robot's +x (towards the table) up with the track, so riders
   // see the arm reach side-on, from the sunlit side.
-  { id: 'press', file: 'robot.glb', replay: 'robot_demo.json', look: 'panda_hand', realistic: true, position: [0.4, 0.615, 7.1], yaw: -0.962 },
+  { id: 'press', file: 'robot.glb', replay: 'robot_demo.json', look: 'panda_hand', position: [0.4, 0.615, 7.1], yaw: -0.962 },
   // IsaacGym's humanoid policy sprinting on a treadmill, west of the curve after the woods (the cart coasts
   // it at ~2.5 m/s). Raised by BELT_TOP in blender/scene_humanoid.py; yaw = pi/2 points its run (+x) the way
   // the cart goes (-z), so you see it side-on from the sunlit east.
-  { id: 'humanoid', file: 'humanoid.glb', replay: 'humanoid_run.json', look: 'torso', realistic: true, position: [-17.5, 0.14, 8.0], yaw: Math.PI / 2 },
+  { id: 'humanoid', file: 'humanoid.glb', replay: 'humanoid_run.json', look: 'torso', position: [-17.5, 0.14, 8.0], yaw: Math.PI / 2 },
   // Two arms pouring water from a beaker into a test tube (the pour policy, NR664), in the mouth of the robot loop's
   // hairpin: you watch it after the press, and the water flows as you round the tip, 3-4 m away. Same bench height as
   // the cube cells; yaw turns the arms' reach (+x) towards the tip, so you face both arms across the table with the
   // pour between them, and neither arm hides the vessels as you come up to it.
-  { id: 'pour', file: 'pour.glb', replay: 'pour_demo.json', look: 'beaker', realistic: true, position: [4.8, 0.615, 10.6], yaw: -Math.PI / 6 },
+  { id: 'pour', file: 'pour.glb', replay: 'pour_demo.json', look: 'beaker', position: [4.8, 0.615, 10.6], yaw: -Math.PI / 6 },
   // You teleoperating a second FinrayCubeStack cell in a Quest 3, replaying a recorded teleop demo: hand
   // tracking, your right wrist drives the gripper 1:1 and a fist closes it (blender/scene_teleop.py). West of
   // the lift's foot, robot reaching -z, you on its far side; same bench height as the policy's cell.
@@ -43,14 +46,14 @@ const SCENES = [
   // paper's RAgger policy), at the centre of the upper loop: you look down on it from the lift, crest above it and
   // dive around it on the drop, whose curve is centred near here (so it stays beside you through the dive). On the
   // ground like the sim (bases at y = 0); yaw shows riders on the lift the side the sim's own camera saw.
-  { id: 'twoarm', file: 'twoarm.glb', replay: 'twoarm_demo.json', look: 'object__object', realistic: true, position: [1.3, 0, -9.6], yaw: -Math.PI / 2 },
+  { id: 'twoarm', file: 'twoarm.glb', replay: 'twoarm_demo.json', look: 'object__object', position: [1.3, 0, -9.6], yaw: -Math.PI / 2 },
   // Krishna's piano, in a clearing just south of the desk (home), its keys replaying the notes transcribed from his phone
-  // video of "On My Way" (web/assets/piano_keys.json, one lap long). Seen down the brake run from the treble side,
+  // video of "On My Way" (web/assets/piano_keys.json, looping on its own clock). Seen down the brake run from the treble side,
   // with the lid open towards you; on the ground (the model's floor is at y = 0).
   // Beside the lift: you climb towards it for its gaze window, seeing him from his right-front over the open lid. 3.5 m
   // west of the lift, as close as it can be without the car's own front hiding his hands as you look down from the lift.
-  { id: 'piano', file: 'piano.glb', clip: 'piano', keys: 'piano_keys.json', look: 'keys', realistic: true, position: [-6, 0, -6], yaw: -Math.PI / 12 },
-  { id: 'teleop', file: 'robot.glb', replay: 'teleop_demo.json', clip: 'teleop', headset: true, look: 'panda_hand', realistic: true, position: [-5.2, 0.615, 1.3], yaw: Math.PI / 2 },
+  { id: 'piano', file: 'piano.glb', clip: 'piano', keys: 'piano_keys.json', look: 'keys', position: [-6, 0, -6], yaw: -Math.PI / 12 },
+  { id: 'teleop', file: 'robot.glb', replay: 'teleop_demo.json', clip: 'teleop', headset: true, look: 'panda_hand', position: [-5.2, 0.615, 1.3], yaw: Math.PI / 2 },
 ];
 const GLANCE = 2.5;        // s after passing the humanoid that the gaze stays on it
 const STACK_HOLD = 0.5;    // s the gaze stays on a finished demo before moving on
@@ -68,45 +71,50 @@ const WRIST = { position: [0.060, 0, 0.023], fov: 58 };
 const SENSOR_ASPECT = 16 / 9;
 const KEY_TRAVEL = 0.003;  // m a keyboard key goes down
 const TYPING_LEAD = 2;     // s of typing done as you reach the desk's brake run, until a pause or caption puts it out of step
-const KEY_DIP = { white: 0.0667, black: 0.1054 };
+const KEY_DIP = { white: 0.0667, black: 0.1054 }; // rad: a 10 mm dip at the front of a 150 / 95 mm key (blender/scene_piano.py)
 const PEDAL_PRESS = Math.asin(0.010 / 0.08); // rad: the ball of his foot, 8 cm in front of the sustain pedal's hinge, pushes it 1 cm down
-const PEDAL_RAMP = 0.06;                    // s to press it down and to let it up // rad: a 10 mm dip at the front of a 150 / 95 mm key (blender/scene_piano.py)
+const PEDAL_RAMP = 0.06;   // s to press it down and to let it up
 const BLACK_KEYS = new Set([1, 3, 6, 8, 10]);    // pitch classes of the black keys
 // Closed track (x, y = rail-top height, z), a Catmull-Rom spline through each point. `zone` applies
 // from that point to the next (consecutive points with the same zone form one zone): brake (slow
-// past the desk), pace (a tyre-drive booster holding the runner's speed), lift (chain hill).
+// past the desk), launch (a tyre-drive booster up to the corkscrew's speed), lift (chain hill: one straight ramp).
+const CORKSCREW = { from: [3.2, 0.9, 12.5], length: 14, radius: 0.9 }; // beside the runner (web/corkscrew.js)
 const TRACK = [
   { p: [2.6, 1.2, -3.0], zone: 'brake' },
-  // After a brake the car can only coast downhill (at 1.8 m/s it climbs ~0.17 m), so from the desk
-  // through the woods to the lift the track gently descends. Around the robot loop a brake holds it to a crawl
-  // (loop: its speed is solved below so the press and the pour get ROBOT_TIME).
+  // Around the robot loop drive tyres carry the car at a crawl (loop: its speed is solved below so the press and the
+  // pour get ROBOT_TIME).
   { p: [2.6, 1.2, 3.0], zone: 'loop' }, { p: [5.0, 1.05, 7.0], zone: 'loop' }, { p: [9.0, 0.95, 10.5], zone: 'loop' },
-  // The woods: tyres launch the car after the runner (chase), hold it at their pace alongside them (pace), and a trim
-  // brake lets them go as the woods end, back to the old coasting speed for the humanoid and the teleop cell.
-  { p: [7.0, 0.9, 12.8], zone: 'chase' }, { p: [0.5, 0.9, 12.8], zone: 'chase' }, { p: [-6.0, 0.9, 12.8], zone: 'pace' },
-  { p: [-12.0, 0.9, 12.8], zone: 'trim' }, { p: [-14.0, 0.8, 9.5] }, { p: [-10.5, 0.8, 4.0] },
-  { p: [-2.6, 0.9, 4.0], zone: 'lift' }, { p: [-2.6, 3.0, -6.0], zone: 'lift' },
-  { p: [-2.3, 7.0, -12.5], zone: 'lift' }, // the chain carries the car right over the crest, and pauses there (crestHold)
-  // The drop pulls out over a long curve: vertical G ~ 1 + v^2/(g R), so R must stay above ~4.5 m at 38 km/h.
-  { p: [-0.5, 7.3, -13.8] }, { p: [2.6, 5.0, -13.6] }, { p: [5.2, 2.6, -11.0], zone: 'brake' },
-  { p: [4.8, 1.5, -7.0], zone: 'brake' }, // braking from the bottom of the drop: ~11 m to slow from 38 km/h
+  // The woods: tyres launch the car after the runner, it coasts through the corkscrew beside them, and a trim brake
+  // lets them go as the woods end; tyres roll it on past the humanoid and the teleop cell to the chain.
+  { p: [7.0, 0.9, 12.5], zone: 'launch' },
+  ...Array.from({ length: 40 }, (_, i) => ({ p: corkscrew(CORKSCREW, i / 40).p })),
+  { p: corkscrew(CORKSCREW, 1).p, zone: 'trim' }, { p: [-11.8, 0.9, 12.4], zone: 'trim' }, { p: [-13.4, 0.9, 11.4], zone: 'trim' },
+  { p: [-14.2, 0.85, 8.8], zone: 'roll' }, { p: [-10.5, 0.85, 4.0], zone: 'roll' },
+  { p: [-2.6, 0.9, 4.0], zone: 'lift' }, { p: [-2.6, 3.2, -6.0], zone: 'lift' },
+  { p: [-2.5, 4.5, -11.3], zone: 'crest' }, // the chain eases the car to a stop at the top, and pauses there (crestHold) ...
+  { p: [-0.7, 4.85, -13.7], zone: 'off' },  // ... then pulls it over
+  { p: [1.0, 4.5, -14.2] }, { p: [3.4, 3.4, -13.2], zone: 'brake' }, { p: [5.2, 2.3, -10.4], zone: 'brake' },
+  { p: [4.7, 1.6, -6.8], zone: 'brake' },
 ];
-const V_LIFT = 2.6;        // chain-lift speed, m/s: you watch the teleop cell at its foot and then the piano
-const V_BRAKE = 2.4;       // speed past the desk
-const BRAKE_DECEL = 5;     // m/s^2 (~0.5 g), magnetic brakes
-const BOOSTER_ACCEL = 5;   // m/s^2 (~0.5 g), tyre drive in the woods: a launch after the runner, then easing to their pace
-const CHASE = 1.6;         // the chase drive's target, in runner speeds
-const V_TRIM = 2.0;        // m/s after the woods (the old woods speed, so the humanoid and teleop keep their time)
-const LIFT_ACCEL = 1.5;    // m/s^2, how hard the chain picks up a car that arrives slower than it
+const V_LIFT = 1.9;        // chain speed, m/s
+const V_CREEP = 0.12;      // m/s: as good as stopped, at the crest (the simulation needs the car to keep moving)
+const CHAIN_ACCEL = 1.2;   // m/s^2, how gently the chain stops the car at the crest and pulls it away again
+const V_BRAKE = 2.2;       // speed past the desk
+const BRAKE_DECEL = 3.9;   // m/s^2 (0.4 g), magnetic brakes
+const V_LAUNCH = 5;        // m/s into the corkscrew, a little faster than the runner beside it
+const LAUNCH_ACCEL = 3.9;  // m/s^2 (0.4 g), tyre drive
+const V_TRIM = 2.0;        // m/s after the woods, for the humanoid and the teleop cell
+const LIFT_ACCEL = 1.2;    // m/s^2, how hard the chain picks up a car that arrives slower than it
+const RISE = 0.6;          // m from the rails up to the loaded car's centre of mass
 const BANK_MAX = 1.05;     // rad (60 deg)
 const RAIL_HALF_GAUGE = 0.40; // must match RAIL_X in blender/scene_cart.py
+const LEAN = 0.24;             // m you lean out over the side you look to, so that you see past your own shoulder
 const REST_PITCH = -0.2;      // look slightly down by default, so the cart and the track ahead are in view
 const CLIMB_PAUSE = 2;        // seconds the climber rests at the top and at the bottom
+const V_RUN = 1609.344 / 360;  // m/s: a 6-minute mile
 const RUNNER_LAPS = 2;        // the runner laps the trail this many times per ride lap (6-minute-mile pace)
-const RUNNER_LEAD = 0.3;      // metres the runner is ahead of you where you catch them (the cart is down to their pace)
-const RUNNER_WATCH = 2.5;     // s before you catch them that the gaze turns to the runner (a ~155 deg turn from the pour)
-// The lap is the piano passage's length (tools/export_piano_notes.py DURATION; the desk's typing loops on it too).
-const LAP_TARGET = 38.8;
+const RUNNER_LEAD = 2;         // metres the runner is ahead of you as you enter the corkscrew: they then pass under its nose, not under your lap
+const RUNNER_WATCH = 2.5;     // s before the corkscrew that the gaze turns to the runner (a ~155 deg turn from the pour)
 // Around the robot loop the car slows to a crawl, just long enough to watch the press policy from just before its
 // grasp until the cubes are stacked (and a hold), then the pour from POUR_FROM to its end (all of its water), each after
 // a head turn.
@@ -119,50 +127,34 @@ const GAZE_NEAR = 4, GAZE_FAR = 11;  // a scene fully holds your gaze within 4 m
 const GAZE_MAX = 2.1, GAZE_FADE = 0.35; // and lets go between 100 and 120 degrees from straight ahead
 const GAZE_RATE = 2;                    // 1/s: how quickly the head turns to follow (spring-like)
 const GAZE_MAX_SPEED = 2;               // rad/s (~115 deg/s), a brisk head turn; avoids whip-pans
+const BIG_TURN = 1;                     // rad: a head turn beyond this swings round level first
+const TILT_RATE = 6, TILT_MAX_SPEED = 4; // 1/s, rad/s: how quickly the head rolls upright with the car
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
+const MAX_PIXELS = 1.6e6; // draw at most this many pixels, and fewer on a slow machine (web/pace.js)
+const pace = createPace();
+function sizeCanvas() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Math.sqrt(MAX_PIXELS / (w * h))) * pace.sharpness);
+  renderer.setSize(w, h);
+}
+sizeCanvas();
 renderer.shadowMap.enabled = true;
-renderer.toneMapping = THREE.NeutralToneMapping; // camera-like response for the realistic robot cell; toon materials opt out
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
 renderer.localClippingEnabled = true; // the pour's water surfaces are clipped by a horizontal plane (web/pour.js)
 document.body.appendChild(renderer.domElement);
-const outline = new OutlineEffect(renderer, { defaultThickness: 0.004 });
 
-const SKY = '#d8e4dc'; // a pale, misty sage: the forest's air (must match the page background in index.html)
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 20, 80); // fades the far forest into the mist
-// near 0.08 m (the cart's bar is ~0.3 m from the eye): depth precision scales with it, and the river's layers need it
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.08, 120);
-
-scene.add(new THREE.AmbientLight('#fff6e8', 1.0));
-// Image-based light for the realistic (physically based) robot cell; toon materials ignore it.
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.8;
-const SUN_OFFSET = new THREE.Vector3(2, 4, -1); // fixed light direction
-const sun = new THREE.DirectionalLight('#fff1d6', 2.5);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });
-sun.shadow.normalBias = 0.02; // removes self-shadowing streaks ("shadow acne") on curved parts
-scene.add(sun, sun.target);
-
-// Three flat light bands: the "toon" look. Blender's shaders don't survive glTF,
-// so the look is applied here by swapping every material.
-const gradientMap = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
-gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter;
-gradientMap.needsUpdate = true;
-const toon = (color) => new THREE.MeshToonMaterial({ color, gradientMap, toneMapped: false });
-
-function toToon(mat) {
-  if (mat.name === 'screen') return new THREE.MeshBasicMaterial({ color: mat.emissive, toneMapped: false });
-  return toon(mat.color);
-}
-
-const ground = new THREE.Mesh(new THREE.CircleGeometry(150, 64).rotateX(-Math.PI / 2), toon('#a9b981')); // forest floor
-ground.receiveShadow = true;
-scene.add(ground);
+scene.background = new THREE.Color(HAZE);
+// near 0.08 m (the cart's bar is ~0.3 m from the eye): depth precision scales with it
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.08, 260);
+// The view's height in degrees: 60, or on a tall screen (a phone) enough to be 50 wide.
+const wideView = () => Math.max(60, 2 * THREE.MathUtils.RAD2DEG * Math.atan(Math.tan(25 * THREE.MathUtils.DEG2RAD) / camera.aspect));
+const ZOOM_RATE = 1.5;    // 1/s: how quickly the view narrows onto a far scene
+const TWOARM_SPAN = 3.0;  // m around the two-arm cell that fill the view's shorter side
+camera.fov = wideView();
+camera.updateProjectionMatrix();
 
 // ---- track: spline and arc-length samples ----
 const track = new THREE.CatmullRomCurve3(TRACK.map((k) => new THREE.Vector3(...k.p)), true);
@@ -185,66 +177,99 @@ TRACK.forEach((k, i) => {
 if (zones.length > 1 && zones.at(-1).kind === zones[0].kind && zones.at(-1).to === zones[0].from) {
   zones[0].from = zones.pop().from; // the same zone continues across the lap's start
 }
-const span = Math.round(1 / ds);
-const curvature = tangents.map((_, i) => // dT/ds from tangents 1 m either side
-  tangents[(i + span) % N].clone().sub(tangents[(i - span + N) % N]).divideScalar(2 * span * ds));
-const drives = (vRun) => zones.map((z) => ({
+const crestStop = zones.find((z) => z.kind === 'crest').to;
+const easing = samples.map((_, i) => { // the chain's speed around the crest: a steady slow-down to the stop, and back up
+  const away = Math.min((i - crestStop + N) % N, (crestStop - i + N) % N) * ds;
+  return Math.min(V_LIFT, Math.sqrt(V_CREEP ** 2 + 2 * CHAIN_ACCEL * away));
+});
+const drives = () => zones.map((z) => ({
   from: z.from, to: z.to,
-  ...{ lift: { kind: 'lift', speed: V_LIFT, maxAccel: LIFT_ACCEL, dwell: crestHold },
+  ...{ crest: { kind: 'booster', speed: easing, maxAccel: 12, dwell: crestHold },
+    off: { kind: 'booster', speed: easing, maxAccel: 12 },
+    lift: { kind: 'lift', speed: V_LIFT, maxAccel: LIFT_ACCEL },
     brake: { kind: 'brake', speed: V_BRAKE, maxAccel: BRAKE_DECEL },
-    chase: { kind: 'booster', speed: CHASE * vRun, maxAccel: BOOSTER_ACCEL },
-    pace: { kind: 'booster', speed: vRun, maxAccel: BOOSTER_ACCEL },
+    launch: { kind: 'booster', speed: V_LAUNCH, maxAccel: LAUNCH_ACCEL },
     trim: { kind: 'brake', speed: V_TRIM, maxAccel: BRAKE_DECEL },
-    loop: { kind: 'brake', speed: vLoop, maxAccel: BRAKE_DECEL } }[z.kind],
+    loop: { kind: 'booster', speed: vLoop, maxAccel: BRAKE_DECEL },
+    roll: { kind: 'booster', speed: V_TRIM, maxAccel: LAUNCH_ACCEL } }[z.kind],
 }));
 // Start the simulation mid-lift, where the chain fixes the speed, so the lap closes on itself.
 const liftZone = zones.find((z) => z.kind === 'lift');
 const midLift = (liftZone.from + Math.round(((liftZone.to - liftZone.from + N) % N) / 2)) % N;
-const rideWith = (vRun, bank) => simulateRide({
-  ds, y: samples.map((p) => p.y), tangent: tangents, curvature, zones: drives(vRun), bank,
-  params: { start: midLift, v0: V_LIFT },
-});
-
-// The runner covers RUNNER_LAPS trail lengths per lap, so you meet them every lap. The robot loop's crawl speed is
-// solved (bisection; a slower crawl only delays the catch) so the time from leaving the desk's brake to the runner
-// glance is ROBOT_TIME, then the chain's pause at the crest takes up whatever is left of LAP_TARGET.
-const trailLength = trail.getLength();
-const vRun = RUNNER_LAPS * trailLength / LAP_TARGET;
-const brakeAt = zones.find((z) => z.kind === 'brake'), paceAt = zones.find((z) => z.kind === 'pace');
-const catchTime = (r) => { let c = paceAt.from; while (r.v[c] > 1.01 * vRun && c !== paceAt.to) c = (c + 1) % N; return r.t[c]; };
-let vLoop, crestHold = 0;
-let lo = 0.2, hi = 4;
-for (let k = 0; k < 40; k++) {
-  vLoop = (lo + hi) / 2;
-  const r = rideWith(vRun);
-  if (catchTime(r) - RUNNER_WATCH - r.t[brakeAt.to] > ROBOT_TIME) lo = vLoop; else hi = vLoop;
+const flat = (forward) => { // the unbanked right and up
+  const right = new THREE.Vector3().crossVectors(forward, THREE.Object3D.DEFAULT_UP).normalize();
+  return { right, up: new THREE.Vector3().crossVectors(right, forward) };
+};
+const upAt = (i, bank) => { const { right, up } = flat(tangents[i]); return up.multiplyScalar(Math.cos(bank)).addScaledVector(right, Math.sin(bank)); };
+const rollFrom = zones.find((z) => z.kind === 'launch').to, rollTo = zones.find((z) => z.kind === 'trim').from; // the corkscrew's samples
+const rolls = (i) => i >= rollFrom && i <= rollTo;
+const span = Math.round(1 / ds);
+// The path of the car's centre of mass, RISE above the rails along the car's own up.
+function massPath(bank) {
+  const at = samples.map((p, i) => p.clone().addScaledVector(upAt(i, bank?.[i] ?? 0), RISE));
+  const step = at.map((_, i) => at[(i + 1) % N].clone().sub(at[(i - 1 + N) % N]).divideScalar(2 * ds)); // per metre of rail
+  const tangent = step.map((d) => d.clone().normalize()), stretch = step.map((d) => d.length());
+  const curvature = tangent.map((_, i) => { // from the tangents 1 m of rail either side
+    const between = at[(i + span) % N].distanceTo(at[i]) + at[i].distanceTo(at[(i - span + N) % N]);
+    return tangent[(i + span) % N].clone().sub(tangent[(i - span + N) % N]).divideScalar(between);
+  });
+  return { y: at.map((p) => p.y), tangent, stretch, curvature };
 }
-vLoop = (lo + hi) / 2;
-crestHold = LAP_TARGET - rideWith(vRun).lap;
-if (crestHold < 0) throw new Error(`the lap is ${(-crestHold).toFixed(2)} s over LAP_TARGET even without the crest pause`);
-let ride = rideWith(vRun);
-if (ride.stall) throw new Error(`the car stalls at sample ${ride.stall.index}: lower that hill by ${ride.stall.shortfall.toFixed(2)} m`);
-const speed = ride.v, times = ride.t, LAP = ride.lap;
+const rideWith = (bank, path = massPath(bank)) => simulateRide({
+  ds, ...path, zones: drives(), bank, params: { start: midLift, v0: V_LIFT },
+});
 
 // ---- banking: the angle at which the felt force points straight down through the seat ----
 // (no sideways push), from the simulation, capped at BANK_MAX and smoothed over +-1.5 m.
+// The corkscrew sets its own roll instead (as a bank angle running through a full turn).
 const smoothSpan = Math.round(1.5 / ds);
-const zeroLateral = ride.bankZeroLateral.map((a) => THREE.MathUtils.clamp(a, -BANK_MAX, BANK_MAX));
-const bank = zeroLateral.map((_, i) => {
-  let sum = 0;
-  for (let k = -smoothSpan; k <= smoothSpan; k++) sum += zeroLateral[(i + k + N) % N];
-  return sum / (2 * smoothSpan + 1);
-});
-ride = rideWith(vRun, bank); // same speeds; now also the G-forces felt in the banked cart
+function bankFor(ride) {
+  const zeroLateral = ride.bankZeroLateral.map((a, i) => (rolls(i) ? 0 : THREE.MathUtils.clamp(a, -BANK_MAX, BANK_MAX)));
+  return zeroLateral.map((_, i) => {
+    if (rolls(i)) {
+      const { right, up } = flat(tangents[i]);
+      const to = new THREE.Vector3(...corkscrew(CORKSCREW, (CORKSCREW.from[0] - samples[i].x) / CORKSCREW.length).up);
+      return Math.atan2(to.dot(right), to.dot(up));
+    }
+    let sum = 0;
+    for (let k = -smoothSpan; k <= smoothSpan; k++) sum += zeroLateral[(i + k + N) % N];
+    const toRoll = Math.min((rollFrom - i + N) % N, (i - rollTo + N) % N); // samples to the corkscrew, where the roll starts from 0
+    return sum / (2 * smoothSpan + 1) * THREE.MathUtils.smoothstep(toRoll, 0, 2 * smoothSpan);
+  });
+}
+
+// The runner keeps a 6-minute mile and covers RUNNER_LAPS trail lengths per lap, so you meet them every lap: that sets
+// the lap's length. The robot loop's crawl speed is solved (bisection; a slower crawl only delays the corkscrew) so the
+// time from leaving the desk's brake to the runner glance is ROBOT_TIME, then the chain's pause at the crest takes up
+// whatever is left. The bank depends on the speeds, and (through the path of the car's weight) the speeds on the bank,
+// so the two are solved in turn; a few rounds settle it.
+const trailLength = trail.getLength();
+const LAP_TARGET = RUNNER_LAPS * trailLength / V_RUN;
+const brakeAt = zones.find((z) => z.kind === 'brake');
+let vLoop = 1, crestHold = 0, bank, ride = rideWith();
+for (let round = 0; round < 4; round++) {
+  bank = bankFor(ride);
+  const path = massPath(bank);
+  let lo = 0.2, hi = 4;
+  for (let k = 0; k < 30; k++) {
+    vLoop = (lo + hi) / 2;
+    const r = rideWith(bank, path);
+    if (r.t[rollFrom] - RUNNER_WATCH - r.t[brakeAt.to] > ROBOT_TIME) lo = vLoop; else hi = vLoop;
+  }
+  crestHold = 0;
+  crestHold = LAP_TARGET - rideWith(bank, path).lap;
+  ride = rideWith(bank, path);
+}
+if (crestHold < 0) throw new Error(`the lap is ${(-crestHold).toFixed(2)} s too long for the runner even without the crest pause`);
+if (ride.stall) throw new Error(`the car stalls at sample ${ride.stall.index}: lower that hill by ${ride.stall.shortfall.toFixed(2)} m`);
+const speed = ride.v, times = ride.t, LAP = ride.lap;
 
 // Cart frame at arc-length fraction u: forward along the track, up tilted by the bank angle.
 function frameAt(u) {
-  const forward = track.getTangentAt(u);
-  const flatRight = new THREE.Vector3().crossVectors(forward, THREE.Object3D.DEFAULT_UP).normalize();
-  const flatUp = new THREE.Vector3().crossVectors(flatRight, forward);
-  const x = u * N, i = Math.floor(x) % N;
-  const phi = THREE.MathUtils.lerp(bank[i], bank[(i + 1) % N], x - Math.floor(x));
-  const up = flatUp.clone().multiplyScalar(Math.cos(phi)).addScaledVector(flatRight, Math.sin(phi));
+  const forward = track.getTangentAt(u), level = flat(forward);
+  const x = u * N, i = Math.floor(x) % N, turn = bank[(i + 1) % N] - bank[i];
+  const phi = bank[i] + Math.atan2(Math.sin(turn), Math.cos(turn)) * (x - Math.floor(x)); // the short way round
+  const up = level.up.multiplyScalar(Math.cos(phi)).addScaledVector(level.right, Math.sin(phi));
   const right = new THREE.Vector3().crossVectors(forward, up);
   return { position: track.getPointAt(u), forward, right, up };
 }
@@ -255,65 +280,11 @@ function uAtTime(t) { // arc-length fraction reached at lap time t (binary searc
   return (a + (t - times[a]) / (times[b] - times[a])) / N;
 }
 
-// ---- track geometry ----
-function tube(points, radius, color) {
-  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, true), points.length, radius, 6, true);
-  const mesh = new THREE.Mesh(geo, toon(color));
-  mesh.castShadow = mesh.receiveShadow = true;
-  return mesh;
-}
-{
-  const left = [], right = [], spine = [];
-  for (let i = 0; i < 1200; i++) {
-    const f = frameAt(i / 1200);
-    left.push(f.position.clone().addScaledVector(f.right, -RAIL_HALF_GAUGE).addScaledVector(f.up, -0.04));
-    right.push(f.position.clone().addScaledVector(f.right, RAIL_HALF_GAUGE).addScaledVector(f.up, -0.04));
-    spine.push(f.position.clone().addScaledVector(f.up, -0.22));
-  }
-  scene.add(tube(left, 0.04, '#c8553d'), tube(right, 0.04, '#c8553d'), tube(spine, 0.07, '#c8553d'));
-
-  const tie = new THREE.BoxGeometry(2 * RAIL_HALF_GAUGE + 0.1, 0.04, 0.08);
-  const post = new THREE.CylinderGeometry(0.06, 0.06, 1, 8);
-  const riverPts = river.getSpacedPoints(1000).flatMap((p) => [p.x, p.z]);
-  const timber = toon('#7a5a3c'), beam = new THREE.BoxGeometry(1, 0.08, 0.08), leg = new THREE.BoxGeometry(0.1, 1, 0.1);
-  const ties = Math.floor(L / 0.7);
-  for (let i = 0; i < ties; i++) {
-    const f = frameAt(i / ties);
-    const t = new THREE.Mesh(tie, toon('#8a8580'));
-    t.position.copy(f.position).addScaledVector(f.up, -0.1);
-    t.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(f.right, f.up, f.forward.clone().negate()));
-    scene.add(t);
-    const riverDist = nearestDistance(riverPts, f.position.x, f.position.z);
-    if (riverDist < RIVER_WIDTH / 2 + 1.2) { // a timber trestle bent under every tie over the river and its banks (decoration)
-      const top = [-1, 1].map((side) => f.position.clone().addScaledVector(f.right, side * (RAIL_HALF_GAUGE + 0.12)).addScaledVector(f.up, -0.12));
-      for (const p of top) {
-        const l = new THREE.Mesh(leg, timber);
-        l.scale.y = p.y;
-        l.position.set(p.x, p.y / 2, p.z);
-        l.castShadow = true;
-        scene.add(l);
-      }
-      const cap = new THREE.Mesh(beam, timber), brace = new THREE.Mesh(beam, timber);
-      cap.position.lerpVectors(top[0], top[1], 0.5);
-      cap.scale.x = top[0].distanceTo(top[1]) + 0.1;
-      cap.lookAt(top[1]); cap.rotateY(Math.PI / 2);
-      const foot = top[0].clone().setY(0); // corner to corner across the bent
-      brace.position.lerpVectors(foot, top[1], 0.5);
-      brace.scale.x = foot.distanceTo(top[1]);
-      brace.lookAt(top[1]); brace.rotateY(Math.PI / 2);
-      cap.castShadow = brace.castShadow = true;
-      scene.add(cap, brace);
-    }
-    if (i % 5 === 0 && riverDist > RIVER_WIDTH / 2) { // a support post every ~3.5 m, from the spine down to the ground (not in the water)
-      const top = f.position.clone().addScaledVector(f.up, -0.22);
-      const p = new THREE.Mesh(post, toon('#f4efe6'));
-      p.scale.y = top.y;
-      p.position.set(top.x, top.y / 2, top.z);
-      p.castShadow = true;
-      scene.add(p);
-    }
-  }
-}
+const steel = buildTrack(scene, {
+  frameAt, gauge: RAIL_HALF_GAUGE, length: L, lift: [liftZone.from / N, zones.find((z) => z.kind === 'off').to / N], rolls: (u) => rolls(Math.round(u * N)),
+});
+// The chain runs at the lift's speed and stops with the car at the crest.
+const chainTravel = (t) => V_LIFT * (t - THREE.MathUtils.clamp(t - times[crestStop], 0, crestHold));
 
 // ---- scenes ----
 const groups = SCENES.map((s) => {
@@ -325,18 +296,14 @@ const groups = SCENES.map((s) => {
   return group;
 });
 
-// Runner: placed so that where the chase ends (the cart has come down to their pace) they are RUNNER_LEAD ahead
-// of the cart's nearest trail point; from there you run side by side to the end of the woods.
-const pace = zones.find((z) => z.kind === 'pace');
-let caught = pace.from;
-while (speed[caught] > 1.01 * vRun && caught !== pace.to) caught = (caught + 1) % N;
+// Runner: placed so that as the car enters the corkscrew they are RUNNER_LEAD m past its nearest trail point.
 const trailU = (p) => { // arc-length fraction of the trail point nearest p (plan view)
   let best = 0, bestD = Infinity;
   for (let i = 0; i <= 1000; i++) { const q = trail.getPointAt(i / 1000), d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bestD) { bestD = d; best = i / 1000; } }
   return best;
 };
-const runnerStart = trailU(samples[caught]) * trailLength + RUNNER_LEAD - vRun * times[caught];
-const runnerDistance = (t) => THREE.MathUtils.euclideanModulo(runnerStart + vRun * t, trailLength);
+const runnerStart = trailU(samples[rollFrom]) * trailLength + RUNNER_LEAD - V_RUN * times[rollFrom];
+const runnerDistance = (t) => THREE.MathUtils.euclideanModulo(runnerStart + V_RUN * t, trailLength);
 
 // The robot loop: from leaving the desk's brake to the foot of the lift, the track circles the press policy's
 // cell. The gaze follows a plan through it (see gazePlan): the press, the pour, the runner as you pass them, the
@@ -346,10 +313,11 @@ const robotLoop = { from: times[brakeZone.to], to: times[liftZone.from] };
 const replayGroup = (replay) => groups[SCENES.findIndex((s) => s.replay === replay)];
 const passTime = (replay) => times[nearestSample(replayGroup(replay).position)]; // lap time of your closest approach
 const humanoidPass = passTime('humanoid_run.json');
-const runnerGlance = times[caught] - RUNNER_WATCH; // when the gaze turns from the pour to the runner you're chasing
-const humanoidGlance = times[zones.find((z) => z.kind === 'trim').to]; // ... to the humanoid, once the trim brake has let the runner go
+const runnerGlance = times[rollFrom] - RUNNER_WATCH; // when the gaze turns from the pour to the runner you're chasing
+const humanoidGlance = times[zones.find((z) => z.kind === 'roll').from]; // ... to the humanoid, once the trim brake has let the runner go
 const teleopGlance = humanoidPass + GLANCE;     // ... from the humanoid to the teleop cell
-const pianoPass = times[nearestSample(groups[SCENES.findIndex((s) => s.id === 'piano')].position)];
+const pianoAt = groups[SCENES.findIndex((s) => s.id === 'piano')].position;
+const pianoPass = times[nearestSample(new THREE.Vector3(pianoAt.x, samples[midLift].y, pianoAt.z))]; // level with the climbing car
 const twoarmGlance = pianoPass + PIANO_WATCH; // ... from the piano to the two-arm cell, until the drop ends
 
 // When each recording starts on the lap clock, and how it plays (web/replay.js).
@@ -367,7 +335,7 @@ const schedules = {
   // speed makes the gaze arrive from the press POUR_FROM into it); resets at the crest, far behind you.
   'pour_demo.json': (length) => {
     const start = runnerGlance - length;
-    return { start, played: oncePerLap(start, times[liftZone.to], length, LAP) };
+    return { start, played: oncePerLap(start, times[crestStop], length, LAP) };
   },
   // The two-arm policy: its episode back to back, TWOARM_INTO seconds in when the gaze reaches it; the jump back to
   // its first frame falls while you are in the woods, far away.
@@ -379,25 +347,32 @@ const schedules = {
   // missed; resets at the crest, far behind you.
   'teleop_demo.json': (length) => {
     const start = teleopGlance + TELEOP_LEAD;
-    return { start, played: oncePerLap(start, times[liftZone.to], length, LAP) };
+    return { start, played: oncePerLap(start, times[crestStop], length, LAP) };
   },
 };
 
 // ---- loading ----
-const loader = new GLTFLoader();
+const loading = document.getElementById('loading'), bar = loading.querySelector('progress');
+THREE.DefaultLoadingManager.onProgress = (url, done, total) => { bar.value = Math.max(bar.value, done / total); };
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const idleMixers = [];
-let cart, eye, climber, runner, woods, piano, desk;
+let cart, eye, climber, runner, woods, light, piano, desk;
 const replays = {}; // by recording: { demo, length, look, nodes, start, played(t), belt?, person? (the avatar on the same clock), water? }
 const lookTargets = []; // bones the automatic gaze is drawn to
-let gazePlan = [];      // [lap time from which it applies, () => world point to look at, or null for the blend], in time order
+let gazePlan = [];      // [lap time from which it applies, () => world point to look at, or null for the blend, m around it to fill the view with?], in time order
+const hideable = [];    // { object, box }: each scene, and the box that holds it and its shadow
 const captionTargets = []; // { id, object, precise? }: what hovering or tapping can pick (precise: hit its meshes, not its box)
-let gazeLast = null, gazeRate = { yaw: 0, pitch: 0 }; // the auto gaze's own angular velocity (smoothed)
+let gazeLast = null; // where the auto gaze pointed a frame ago (world direction)
+const gazeRate = new THREE.Vector3(); // its angular velocity (smoothed)
 
-function prepare(gltf, realistic = false) {
+function withShadow(box) { // the box grown to hold the shadow it throws on the ground
+  const fall = SUN_DIRECTION.clone().multiplyScalar(-(box.max.y - box.min.y) / SUN_DIRECTION.y);
+  return box.union(box.clone().translate(fall.setY(0)));
+}
+
+function prepare(gltf) {
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
-    if (realistic) o.material.userData.outlineParameters = { visible: false }; // keep its own PBR material, no ink lines
-    else o.material = toToon(o.material);
     o.castShadow = o.name !== 'Rug' && !o.material.transparent; // glass (the pour's vessels) casts no solid shadow
     o.receiveShadow = true;
   });
@@ -416,19 +391,25 @@ function playClip(avatar, parent, name, headset = false) {
 
 const files = [...new Set(SCENES.map((s) => s.file))]; // robot.glb serves two cells: load it once, clone per cell
 const recordings = SCENES.filter((s) => s.replay || s.keys || s.typing).map((s) => fetch(`assets/${s.replay ?? s.keys ?? s.typing}`).then((r) => r.json()));
-Promise.all([...['avatar.glb', 'cart.glb', 'trees.glb', ...files].map((f) => loader.loadAsync(`assets/${f}`)), ...recordings])
-  .then(([avatar, cartGltf, treesGltf, ...rest]) => {
-    const props = Object.fromEntries(files.map((f, k) => [f, prepare(rest[k], SCENES.find((s) => s.file === f).realistic)]));
+Promise.all([loadNature(loader), ...['avatar.glb', 'cart.glb', ...files].map((f) => loader.loadAsync(`assets/${f}`)), ...recordings])
+  .then(async ([nature, avatar, cartGltf, ...rest]) => {
+    light = createLight(renderer, scene, nature.textures.sky);
+    const props = Object.fromEntries(files.map((f, k) => [f, prepare(rest[k])]));
     const demos = rest.slice(files.length);
-    prepare(avatar, true); // the realistic avatar keeps its PBR materials (skin, hair, outfit), no ink lines
-    cart = prepare(cartGltf).scene;
-    eye = cart.getObjectByName('Eye');
+    prepare(avatar);
+    const car = prepare(cartGltf).scene;
+    cart = new THREE.Group().add(car);
     scene.add(cart);
+    eye = car.getObjectByName('Eye');
+    const rider = playClip(avatar, cart, 'ride'); // you: one held pose, and a head that casts a shadow but is never drawn
+    rider.mixer.update(0);
+    const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    for (const part of ['Head', 'Eyes', 'Lashes', 'Hair', 'Glasses']) rider.person.getObjectByName(part).traverse((o) => { if (o.isMesh) o.material = unseen; });
     SCENES.forEach((s, i) => {
       const cell = props[s.file].scene.clone();
       groups[i].add(cell);
-      if (s.keys) { // the piano: Krishna playing, his keys and the pedal replaying his notes, all on the lap clock
-        piano = { data: demos.shift(), group: groups[i], keys: {}, person: playClip(avatar, groups[i], s.clip), look: cell.getObjectByName(s.look) };
+      if (s.keys) { // the piano: Krishna playing, his keys and the pedal replaying his notes, on a clock of their own: each lap catches another part
+        piano = { clock: lapTime, data: demos.shift(), group: groups[i], keys: {}, person: playClip(avatar, groups[i], s.clip), look: cell.getObjectByName(s.look) };
         for (const [, , midi] of piano.data.keys) piano.keys[midi] ??= cell.getObjectByName(`key_${midi}`);
         piano.pedal = cell.getObjectByName('pedal_sustain');
         lookTargets.push(piano.look);
@@ -466,6 +447,7 @@ Promise.all([...['avatar.glb', 'cart.glb', 'trees.glb', ...files].map((f) => loa
     const world = (o) => () => o.getWorldPosition(new THREE.Vector3());
     const teleop = replays['teleop_demo.json'], hand = teleop.person.person.getObjectByName('rightHand');
     const press = replays['robot_demo.json'], pressStacked = THREE.MathUtils.euclideanModulo(press.start + press.demo.transit[1], LAP);
+    const twoarm = replays['twoarm_demo.json'], twoarmTable = groups[SCENES.findIndex((s) => s.id === 'twoarm')].getObjectByName('table_object__box');
     gazePlan = [
       [0, null],
       [robotLoop.from, world(press.look)],
@@ -476,13 +458,16 @@ Promise.all([...['avatar.glb', 'cart.glb', 'trees.glb', ...files].map((f) => loa
       [teleopGlance, () => teleop.look.getWorldPosition(new THREE.Vector3()).add(hand.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5)],
       // the piano is scripted too: the blend would average it with the two-arm cell on the other side of the lift
       [teleop.start + teleop.length + STACK_HOLD, world(piano.look)],
-      [twoarmGlance, world(replays['twoarm_demo.json'].look)],
+      // Far below the lift, so the view narrows to it, and widens as you dive. Aimed between the object and the table, so that
+      // the cell stays in view while the arms pass the object about.
+      [twoarmGlance, () => twoarm.look.getWorldPosition(new THREE.Vector3()).add(twoarmTable.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5), TWOARM_SPAN],
       [times[brakeZone.from], null],
     ];
     // The forest (web/woods.js): plants keep off the track and each scene's footprint, and must not hide what the
     // ride shows you: every 0.1 s of the lap, the line from your eye to what the gaze plan looks at then, or (between
     // its windows) to every scene and the runner within GAZE_FAR. The runner is put where they are at that moment.
     const boxes = groups.map((g) => new THREE.Box3().setFromObject(g));
+    boxes.forEach((b, i) => hideable.push({ object: groups[i], box: withShadow(b.clone().expandByScalar(0.6)) })); // 0.6 m: its moving parts
     const centres = boxes.map((b) => b.getCenter(new THREE.Vector3()));
     const chest = runner.person.getObjectByName('chest'), sightlines = [];
     for (let t = 0; t < LAP; t += 0.1) {
@@ -494,18 +479,46 @@ Promise.all([...['avatar.glb', 'cart.glb', 'trees.glb', ...files].map((f) => loa
       const targets = focus ? [focus()] : [...centres, chest.getWorldPosition(new THREE.Vector3())].filter((p) => from.distanceTo(p) < GAZE_FAR);
       for (const to of targets) sightlines.push([from.x, from.y, from.z, to.x, to.y, to.z]);
     }
+    // Nor may a tree stand between a scene and the sun.
+    for (const c of centres) sightlines.push([c.x, 0.8, c.z, ...c.clone().setY(0.8).addScaledVector(SUN_DIRECTION, 28).toArray()]);
     const trackPts = samples.filter((_, i) => i % 10 === 0).flatMap((p) => [p.x, p.z]);
+    const lowPts = samples.filter((p, i) => i % 10 === 0 && p.y > 1.4).flatMap((p) => [p.x, p.z]); // where the track is up among the crowns
+    const toTrack = nearestTo(trackPts), toHighTrack = nearestTo(lowPts);
     const toBox = (b, x, z) => Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z));
     const toScene = (x, z) => Math.min(...boxes.map((b) => toBox(b, x, z)));
-    woods = buildWoods(scene, treesGltf, {
-      near: (x, z) => Math.min(nearestDistance(trackPts, x, z), toScene(x, z)),
-      // crowns stay 1.1 m from the track's centreline at any height (so nothing pokes through the lift), 1 m off scenes
-      allowed: (x, z, radius, top) => nearestDistance(trackPts, x, z) > 1.1 + radius && toScene(x, z) > 1.0 + radius &&
-        !blocksSight(sightlines, x, z, radius + 0.3, top),
-    }, toon);
+    const inside = [...scene.children]; // everything so far: the track, the scenes, the car
+    woods = buildWoods(renderer, scene, nature, {
+      near: (x, z) => Math.min(toTrack(x, z), toScene(x, z)),
+      // Small plants grow right up to everything. Others stay 1.1 m from the track's centreline and 1 m off scenes; crowns that start 3.6 m up may reach over both, except
+      // where the track climbs.
+      allowed: (x, z, radius, top, base) => {
+        if (top < 0.6) return toTrack(x, z) > 0.35 && toScene(x, z) > 0.12 + 0.5 * radius; // grass and ferns
+        const low = base > 3.6 ? 0.5 : radius;
+        return toTrack(x, z) > 1.1 + low && toScene(x, z) > 1.0 + low && toHighTrack(x, z) > 1.1 + radius &&
+          !blocksSight(sightlines, x, z, radius + 0.3, top, base);
+      },
+    });
+    woods.showAll();
+    await light.compile(camera, scene.children.filter((o) => !inside.includes(o)));
+    light.bake((o) => o.userData.still, inside, new THREE.Vector3(0.5, 2.2, 3));
+    camera.position.set(0, 90, 0); // one frame with everything in it, so that every shader is ready before the ride starts
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    renderer.render(scene, camera);
     SCENES.forEach((s, i) => captionTargets.push({ id: s.id, object: groups[i] }));
-    captionTargets.push({ id: 'runner', object: runner.person }, { id: 'cart', object: cart, precise: true });
-    window.__ready = true;
+    captionTargets.push({ id: 'runner', object: runner.person }, { id: 'cart', object: car, precise: true });
+    requestAnimationFrame((time) => { // the ride's clock starts here, not when the page opened
+      timer.update(time);
+      ready = window.__ready = true;
+      loading.addEventListener('transitionend', () => loading.remove());
+      loading.classList.add('done');
+      document.getElementById('hint').hidden = false;
+    });
+  })
+  .catch((error) => {
+    loading.querySelector('span').textContent = 'This page could not load. Try reloading it.';
+    bar.remove();
+    throw error;
   });
 
 // ---- controls: drag to look; Space pauses; hold → to speed up ----
@@ -513,6 +526,7 @@ Promise.all([...['avatar.glb', 'cart.glb', 'trees.glb', ...files].map((f) => loa
 const params = new URLSearchParams(location.search);
 let lapTime = THREE.MathUtils.euclideanModulo(Number(params.get('t') ?? 0), LAP), paused = params.has('paused'), fast = false;
 let yaw = Number(params.get('yaw') ?? 0), pitch = Number(params.get('pitch') ?? REST_PITCH);
+let tilt = 0; // the head's roll relative to the cart
 let dragging = null, lastLook = params.has('yaw') || params.has('pitch') ? Infinity : -Infinity;
 
 const canvas = renderer.domElement;
@@ -534,7 +548,6 @@ function makeDesk(cell, data, person) {
   texture.colorSpace = THREE.SRGBColorSpace;
   const screen = cell.getObjectByName('Screen');
   screen.material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
-  screen.material.userData.outlineParameters = { visible: false };
   // The typing keeps going while the ride is paused or a caption is open, like the other idle scenes, so it has its own
   // clock; it starts in step with the ride. A typing clip as long as the timeline follows that clock, in step with the
   // keys; a short loop just loops.
@@ -578,7 +591,7 @@ function updateDesk(d, dt) {
 }
 
 // ---- sound: the piano's recording, positional (heard near the piano), after a tap: browsers only allow audio after a
-// gesture. It plays in step with the keys while the ride runs, and is quiet while the ride is stopped or fast-forwarded.
+// gesture. It plays in step with the keys, and is quiet while the ride is paused.
 const soundButton = document.getElementById('sound');
 let sound = null, soundOn = false, soundStart = 0; // soundStart: the audio clock's time at the passage's t = 0
 soundButton.addEventListener('click', () => {
@@ -598,7 +611,7 @@ soundButton.addEventListener('click', () => {
 });
 function syncSound(t) {
   if (!sound?.buffer) return;
-  const running = soundOn && !paused && !fast && (!hovered || hovered.id === 'piano');
+  const running = soundOn && !paused;
   if (!running) { if (sound.isPlaying) sound.stop(); return; }
   const heard = THREE.MathUtils.euclideanModulo(sound.context.currentTime - soundStart, piano.data.duration);
   if (!sound.isPlaying || Math.abs(heard - t) > 0.15) { // start, or catch up after a pause or a dropped frame
@@ -702,6 +715,47 @@ function autoGaze() {
   return angles(total > 0 ? rest.lerp(sum.divideScalar(total).normalize(), attention).normalize() : rest);
 }
 
+// Turn the head towards the auto gaze g. Like a real head's, the turn is smoothed in the world, not in the cart: in the
+// corkscrew the cart rolls around a runner who hardly moves. The roll about the line of sight follows separately.
+function followGaze(g, dt, following) {
+  const [, focus, span] = gazePlan.filter(([from]) => from <= lapTime).at(-1);
+  const wide = wideView(), fit = span && following ? 2 * THREE.MathUtils.RAD2DEG * Math.atan(span / 2 / Math.min(camera.aspect, 1) / focus().distanceTo(camera.position)) : wide;
+  camera.fov += (Math.min(fit, wide) - camera.fov) * (1 - Math.exp(-ZOOM_RATE * dt));
+  camera.updateProjectionMatrix();
+
+  const look = (yaw, pitch, tilt) => cart.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, tilt, 'YXZ')));
+  const along = (q) => new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+  const goal = look(g.yaw, g.pitch, 0), aim = along(goal);
+  if (following && !gazeLast) { // the ride opens with its first scene already in view
+    ({ yaw, pitch } = g);
+    camera.quaternion.copy(goal);
+  }
+  // A smoothed follower lags a moving target by (its angular speed) / GAZE_RATE, which is ~20 deg
+  // when passing a scene up close; aiming that far ahead along the target's motion cancels it.
+  if (gazeLast && dt > 0) gazeRate.lerp(new THREE.Vector3().crossVectors(gazeLast, aim).divideScalar(dt), 1 - Math.exp(-5 * dt));
+  gazeLast = aim.clone();
+  if (!following) { tilt *= Math.exp(-TILT_RATE * dt); return; }
+  const speed = gazeRate.length();
+  if (speed > 0) aim.applyAxisAngle(gazeRate.clone().divideScalar(speed), Math.min(speed / GAZE_RATE, 0.5));
+
+  const view = camera.quaternion.clone(), from = along(view);
+  // A big turn goes round past the front of the cart, as a neck does, not over the top or down through your lap.
+  if (from.angleTo(aim) > BIG_TURN && Math.abs(g.yaw - yaw) > BIG_TURN) {
+    aim.copy(along(look(yaw + BIG_TURN * Math.sign(g.yaw - yaw), REST_PITCH, 0)));
+  }
+  const angle = from.angleTo(aim), turn = new THREE.Quaternion().setFromUnitVectors(from, aim);
+  const step = Math.min(angle * (1 - Math.exp(-GAZE_RATE * dt)), GAZE_MAX_SPEED * dt);
+  view.premultiply(new THREE.Quaternion().slerp(turn, angle > 0 ? step / angle : 0));
+
+  const sight = along(view), local = sight.clone().applyQuaternion(cart.quaternion.clone().invert());
+  yaw = Math.atan2(-local.x, -local.z);
+  pitch = Math.asin(THREE.MathUtils.clamp(local.y, -1, 1));
+  const up = (q) => new THREE.Vector3(0, 1, 0).applyQuaternion(q), level = up(look(yaw, pitch, 0)), now = up(view);
+  const off = Math.atan2(new THREE.Vector3().crossVectors(now, level).dot(sight), now.dot(level)); // about the line of sight
+  const roll = THREE.MathUtils.clamp(off * (1 - Math.exp(-TILT_RATE * dt)), -TILT_MAX_SPEED * dt, TILT_MAX_SPEED * dt);
+  tilt = off - roll; // still to go; about +z of the camera, which points back along the line of sight
+}
+
 const isRobotCell = (o) => { // is o part of the realistic robot cell?
   for (let p = o; p; p = p.parent) if (p === replayGroup('robot_demo.json')) return true;
   return false;
@@ -709,13 +763,18 @@ const isRobotCell = (o) => { // is o part of the realistic robot cell?
 
 // ---- per frame ----
 const timer = new THREE.Timer();
+let ready = false;
 renderer.setAnimationLoop((time) => {
+  if (!ready) return;
+  // At most 60 frames a second, whatever the screen can do; 30 while the ride is paused or you work in another window.
+  const resting = (paused && !dragging) || !document.hasFocus();
+  if (!pace.isDue(time, resting ? 30 : 60)) return;
   timer.update(time);
   const dt = timer.getDelta();
   if (!paused && !hovered) lapTime = (lapTime + dt * (fast ? 3 : 1)) % LAP; // the ride stops while a caption is open
   if (hovered) hoverElapsed += dt;
   for (const m of idleMixers) m.update(dt);
-  woods?.update(dt); // the river flows
+  steel.chain(chainTravel(lapTime));
 
   for (const { id, demo, length, nodes, played, belt, person, water } of Object.values(replays)) { // recorded sims on the lap clock (see schedules)
     const seconds = onward(id) ? THREE.MathUtils.euclideanModulo(played(lapTime) + onward(id), length) : played(lapTime), x = seconds * demo.fps, i = Math.min(Math.floor(x), demo.frames - 1), a = x - i, j = Math.min(i + 1, demo.frames - 1);
@@ -735,7 +794,8 @@ renderer.setAnimationLoop((time) => {
   if (desk) updateDesk(desk, dt);
 
   if (piano) { // each key is down while its note is held (pivot at the back: rotating about x dips the front)
-    const t = (lapTime + onward('piano')) % piano.data.duration;
+    if (!paused) piano.clock += dt;
+    const t = piano.clock % piano.data.duration;
     for (const key of Object.values(piano.keys)) key.rotation.x = 0;
     for (const [on, off, midi] of piano.data.keys) {
       if (t >= on && t < off) piano.keys[midi].rotation.x = KEY_DIP[BLACK_KEYS.has(midi % 12) ? 'black' : 'white'] * Math.min(1, (t - on) / 0.03);
@@ -772,28 +832,13 @@ renderer.setAnimationLoop((time) => {
     // Look-around: your head turns relative to the cart. 2.5 s after you stop dragging,
     // it follows the automatic gaze again (to whatever is happening nearby).
     eye.getWorldPosition(camera.position);
-    // A smoothed follower lags a moving target by (its angular speed) / GAZE_RATE, which is ~20 deg
-    // when passing a scene up close; aiming that far ahead along the target's motion cancels it.
-    const g = hovered ? null : autoGaze(), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)); // the gaze holds while a caption is open
-    if (g && gazeLast && dt > 0) {
-      const k = 1 - Math.exp(-5 * dt);
-      gazeRate.yaw += (wrap(g.yaw - gazeLast.yaw) / dt - gazeRate.yaw) * k;
-      gazeRate.pitch += ((g.pitch - gazeLast.pitch) / dt - gazeRate.pitch) * k;
-    }
-    gazeLast = g;
-    if (g && !dragging && performance.now() / 1000 - lastLook > 2.5) {
-      const lead = (r) => THREE.MathUtils.clamp(r / GAZE_RATE, -0.5, 0.5);
-      const k = 1 - Math.exp(-GAZE_RATE * dt);
-      const dy = wrap(g.yaw + lead(gazeRate.yaw) - yaw) * k, dp = (g.pitch + lead(gazeRate.pitch) - pitch) * k; // yaw the short way round
-      const cap = Math.min(1, (GAZE_MAX_SPEED * dt) / (Math.hypot(dy, dp) || 1)); // limits the combined turn rate
-      yaw += dy * cap;
-      pitch += dp * cap;
-    }
-    camera.quaternion.copy(cart.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')));
+    const g = hovered ? null : autoGaze(); // the gaze holds while a caption is open
+    if (g) followGaze(g, dt, !dragging && performance.now() / 1000 - lastLook > 2.5);
+    camera.position.add(new THREE.Vector3(-LEAN * Math.sin(yaw), 0, 0).applyQuaternion(cart.quaternion));
+    camera.quaternion.copy(cart.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, tilt, 'YXZ')));
     camera.updateMatrixWorld();
 
-    sun.target.position.copy(f.position).addScaledVector(f.forward, 4); // shadow region follows the ride
-    sun.position.copy(sun.target.position).add(SUN_OFFSET);
+    light.follow(f.position.clone().addScaledVector(f.forward, 4)); // the moving shadows follow the ride
   }
 
   const view = params.get('view'); // a robot camera instead of the rider: the base D415 or the wrist D405
@@ -842,11 +887,19 @@ renderer.setAnimationLoop((time) => {
     card.style.left = `${x}px`;
     card.style.top = `${y}px`;
   }
-  outline.render(scene, camera);
+  if (woods) { // after the camera has moved: picks what to draw
+    const seen = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const { object, box } of hideable) object.visible = seen.intersectsBox(box);
+    runner.person.visible = seen.intersectsSphere(new THREE.Sphere(runner.person.position, 4)); // 4 m: with their shadow
+    woods.update(dt, camera);
+  }
+  renderer.render(scene, camera);
+
+  if (!resting && pace.drew(dt)) sizeCanvas();
 });
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  sizeCanvas();
 });

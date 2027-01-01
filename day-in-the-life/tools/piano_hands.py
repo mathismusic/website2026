@@ -1,7 +1,7 @@
 """Which finger plays each of Krishna's notes, and where each hand is, for the avatar's piano clip.
 
 Input:  web/assets/piano_notes.json (the transcribed passage; each note already given a hand, split at middle C)
-        web/assets/piano.glb (the key layout: every key's position, top and front edge)
+        models/piano.glb (the key layout: every key's position, top and front edge)
 Output: web/assets/piano_keys.json, the key presses the page plays: the notes a finger plays, released when it lifts;
         blender/piano_hands.json, which the Blender IK solve reads to bake the 'piano' clip:
         per note its hand and finger (or that no hand can reach it), and at FPS samples each wrist's position and
@@ -20,7 +20,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 NOTES = ROOT / "web" / "assets" / "piano_notes.json"
-PIANO = ROOT / "web" / "assets" / "piano.glb"
+PIANO = ROOT / "models" / "piano.glb"
 OUT = ROOT / "blender" / "piano_hands.json"
 OUT_KEYS = ROOT / "web" / "assets" / "piano_keys.json"
 

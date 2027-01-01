@@ -25,6 +25,7 @@ exclude:
   - day-in-the-life/assets_src
   - day-in-the-life/avatar_source
   - day-in-the-life/blender
+  - day-in-the-life/models
   - day-in-the-life/robot_source
   - day-in-the-life/tests
   - day-in-the-life/tools

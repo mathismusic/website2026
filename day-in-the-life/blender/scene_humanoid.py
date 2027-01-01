@@ -20,7 +20,7 @@ import numpy as np
 from mathutils import Vector
 
 import avatar
-from scene_robot import box, join_selected, orange, pbr, steel
+from scene_robot import box, concrete_pad, join_selected, orange, pbr, steel
 from shapes import capsule, ellipsoid
 
 MJCF = Path(__file__).resolve().parent.parent / "robot_source" / "humanoid" / "nv_humanoid.xml"
@@ -92,7 +92,7 @@ def build_treadmill():
     box("Handlebar", (FRONT + 0.2, 0, 1.05), (0.05, 1.38, 0.05), steel(), bevel=0.006)
     box("Console", (FRONT + 0.2, 0, 1.28), (0.12, 0.9, 0.3), dark, bevel=0.02)
     box("ConsoleScreen", (FRONT + 0.135, 0, 1.30), (0.01, 0.4, 0.18), pbr("console_screen", (0.05, 0.45, 0.9), 0.2, glow=2.0))
-    box("FloorMat", (BELT_X + 0.2, 0, FLOOR_Z + 0.004), (3.6, 2.0, 0.008), pbr("mat", (0.035, 0.04, 0.045), 0.9), bevel=0.004)
+    concrete_pad((BELT_X + 0.2, 0), (3.6, 2.0), floor=FLOOR_Z)
 
 
 if __name__ == "__main__":

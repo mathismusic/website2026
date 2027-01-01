@@ -1,22 +1,16 @@
-"""Scene: running a trail through the woods. Trees here (-> trees.glb); the trail,
-streams, bridges and tree placement are laid out in web/woods.js along curves; the
-run cycle is recorded onto the shared avatar by build_avatar.py.
-
-Run:  blender -b --factory-startup -P blender/scene_woods.py   (tree models -> trees.glb)
+"""The run cycle for the trail through the woods, recorded onto the shared avatar by build_avatar.py. The woods themselves
+are laid out in web/woods.js, from the models tools/nature/ builds.
 """
 import math
-import random
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # Blender doesn't add the script's dir
 
-import bpy
 from mathutils import Quaternion, Vector
 
 import avatar
 from avatar import FWD, UP, turn
-from shapes import PALETTE, finish
 
 # ---- run cycle (in place, facing +Y): a 6:00 mile ----
 # The page plays the clip by distance (phase = distance / CYCLE_DIST), so the feet never slide; it is authored at its
@@ -177,111 +171,3 @@ def run_pose(t):
     for side, opposite_leg in (("right", t + 0.5), ("left", t)):
         limbs[side + "Arm"] = run_arm(shoulder(hips, trunk, side), opposite_leg, side)
     return {"hips": hips, "trunk": trunk, "limbs": limbs, "grip": {"left": FIST, "right": FIST}}
-
-
-# ---- tree models ----
-PALETTE.update({"bark": (0.42, 0.30, 0.22), "pine": (0.22, 0.42, 0.30), "leaf": (0.40, 0.60, 0.30),
-                "leaf_light": (0.62, 0.74, 0.38), "birch": (0.90, 0.88, 0.82)})
-# Not "rock": scene_boulder already owns that key and build_avatar.py imports both scripts.
-PALETTE.update({"pine_dark": (0.15, 0.32, 0.24), "spruce": (0.17, 0.36, 0.33), "fern": (0.26, 0.48, 0.18),
-                "stone": (0.44, 0.42, 0.39), "stone_dark": (0.33, 0.34, 0.36)})
-
-
-def cone(name, center, radius, depth, mat, vertices=8):
-    bpy.ops.mesh.primitive_cone_add(vertices=vertices, radius1=radius, depth=depth, location=center)
-    return finish(bpy.context.object, name, mat)
-
-
-def trunk(name, height, radius, mat):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=radius, depth=height, location=(0, 0, height / 2))
-    return finish(bpy.context.object, name, mat)
-
-
-def blob(name, center, radius, mat, squash=1.0):
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=radius, location=center)
-    obj = bpy.context.object
-    obj.scale.z = squash
-    bpy.ops.object.transform_apply(scale=True)
-    return finish(obj, name, mat)
-
-
-def rock(name, radius, height, mat, wobble, seed):
-    """Faceted rock: a 6-sided low-poly sphere whose bottom pole is pressed up onto its lowest ring
-    (a flat base on the ground), scaled to radius x height, then each vertex pushed in or out by
-    up to `wobble` (seeded, so the same rock every build) so it isn't regular."""
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=6, ring_count=4, radius=1)
-    obj = bpy.context.object
-    base = -math.sqrt(0.5)  # height of the lowest ring (polar angle 135 degrees)
-    rng = random.Random(seed)
-    for v in obj.data.vertices:
-        z = (max(v.co.z, base) - base) / (1 - base)  # 0 on the flat base, 1 at the top pole
-        v.co = Vector((v.co.x * radius, v.co.y * radius, z * height)) * rng.uniform(1 - wobble, 1 + wobble)
-    return finish(obj, name, mat)
-
-
-def fern(name, fronds, mat, width=0.12, thick=0.03):
-    """Fronds radiating from the centre. Each frond is a thin closed blade (8 triangles) that rises
-    from the centre to its widest point, then droops to the tip, with a raised midrib on top.
-    fronds = [(angle in degrees, (out, up) of the widest point, (out, up) of the tip)]."""
-    verts, faces = [], []
-    for angle, (mid_out, mid_up), (tip_out, tip_up) in fronds:
-        a = math.radians(angle)
-        out, left, up = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0)), Vector((0, 0, 1))
-        mid = mid_out * out + mid_up * up
-        b, l, s, r, u, t = range(len(verts), len(verts) + 6)  # base, left, midrib, right, underside, tip
-        verts += [Vector((0, 0, 0)), mid + width * left, mid + thick * up, mid - width * left, mid - thick * up,
-                  tip_out * out + tip_up * up]
-        faces += [(b, s, l), (b, r, s), (s, t, l), (s, r, t),  # top, either side of the midrib
-                  (b, l, u), (b, u, r), (u, l, t), (u, t, r)]  # underside (counter-clockwise from outside)
-    me = bpy.data.meshes.new(name)
-    me.from_pydata(verts, [], faces)  # flat shaded, like the primitives
-    me.uv_layers.new()  # the primitives carry UVs; woods.js merges same-colour parts, which needs matching attributes
-    obj = bpy.data.objects.new(name, me)
-    bpy.context.collection.objects.link(obj)
-    return finish(obj, name, mat)
-
-
-def build_trees():
-    """Variants at the origin, named <Variant>_<part>; the page scatters copies of each.
-    Sizes in metres (height x footprint radius): Pine 2.95 x 0.90, Oak 2.95 x 1.16, Birch 2.90 x 0.62,
-    Bush 0.62 x 0.40, TallPine 9.0 x 1.2, Spruce 5.6 x 1.6, Fern 0.60 x 0.44, RockA 0.36 x 0.48,
-    RockB 0.53 x 0.36 (tests/test_trees_glb.py checks them)."""
-    trunk("Pine_trunk", 1.0, 0.10, "bark")
-    cone("Pine_low", (0, 0, 1.30), 0.90, 1.3, "pine")
-    cone("Pine_mid", (0, 0, 1.95), 0.70, 1.1, "pine")
-    cone("Pine_top", (0, 0, 2.50), 0.45, 0.9, "pine")
-
-    trunk("Oak_trunk", 1.5, 0.13, "bark")
-    blob("Oak_crown", (0, 0, 2.0), 0.95, "leaf")
-    blob("Oak_side1", (0.5, 0.2, 1.7), 0.70, "leaf")
-    blob("Oak_side2", (-0.45, -0.2, 1.8), 0.65, "leaf")
-
-    trunk("Birch_trunk", 2.2, 0.07, "birch")
-    blob("Birch_crown", (0, 0, 2.3), 0.60, "leaf_light")
-    blob("Birch_side", (0.2, 0.1, 1.8), 0.45, "leaf_light")
-
-    blob("Bush_body", (0, 0, 0.30), 0.45, "leaf", squash=0.7)
-
-    # Tall, slim conifer for the backdrop and edges: six tiers over a bare trunk.
-    trunk("TallPine_trunk", 1.6, 0.14, "bark")
-    for i, (z, radius, depth) in enumerate([(2.3, 1.20, 2.2), (3.4, 1.05, 2.0), (4.5, 0.90, 1.8),
-                                            (5.7, 0.75, 1.8), (6.9, 0.58, 1.8), (8.1, 0.40, 1.8)], 1):
-        cone(f"TallPine_tier{i}", (0, 0, z), radius, depth, "pine_dark")
-
-    # Fuller conifer: wide tiers close together.
-    trunk("Spruce_trunk", 1.0, 0.16, "bark")
-    for i, (z, radius, depth) in enumerate([(1.7, 1.60, 2.0), (2.5, 1.35, 1.8), (3.3, 1.10, 1.6),
-                                            (4.15, 0.80, 1.5), (4.9, 0.50, 1.4)], 1):
-        cone(f"Spruce_tier{i}", (0, 0, z), radius, depth, "spruce")
-
-    tall, spread = ((0.20, 0.57), (0.40, 0.30)), ((0.26, 0.42), (0.44, 0.14))  # alternate fronds
-    fern("Fern_fronds", [(0, *tall), (64, *spread), (115, *tall), (183, *spread), (237, *tall), (306, *spread)], "fern")
-
-    rock("RockA_body", 0.43, 0.38, "stone", wobble=0.15, seed=1)       # flat-ish
-    rock("RockB_body", 0.31, 0.46, "stone_dark", wobble=0.16, seed=2)  # rounder
-
-
-if __name__ == "__main__":
-    avatar.reset_scene()
-    build_trees()
-    avatar.export("trees")

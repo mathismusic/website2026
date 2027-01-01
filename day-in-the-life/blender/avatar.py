@@ -29,7 +29,6 @@ import head_apply
 from shapes import PALETTE, box, finish
 
 FPS = 24
-HAND_RADIUS = 0.03  # the cart rider's hands (scene_cart.py)
 UP, FWD = Vector((0, 0, 1)), Vector((0, 1, 0))
 SOURCE = Path(__file__).resolve().parent.parent / "avatar_source"
 
@@ -443,12 +442,13 @@ def reset_scene():
 
 
 def export(name):
-    out = Path(__file__).resolve().parent.parent / "web" / "assets" / f"{name}.glb"
+    out = Path(__file__).resolve().parent.parent / "models" / f"{name}.glb"
     out.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=str(out),
         export_format="GLB",
         export_yup=True,
+        export_vertex_color="ACTIVE",  # the baked contact shading (shapes.shade_contacts), where a scene has it
         export_animations=True,
         export_animation_mode="ACTIONS",
         export_force_sampling=True,

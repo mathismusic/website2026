@@ -1,6 +1,6 @@
 """The river's course in web/woods.js against the rest of the layout (web/main.js): it keeps clear of every scene,
-and crosses the runner's trail and the coaster exactly twice each (the bridges and the trestles are built where
-they cross). Curves are compared as their control polygons, which the page's Catmull-Rom splines pass through.
+and crosses the runner's trail and the coaster exactly twice each (the bridges are built where it crosses the trail).
+Curves are compared as their control polygons, which the page's Catmull-Rom splines pass through.
 """
 import re
 from pathlib import Path
@@ -10,6 +10,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 WOODS = (ROOT / "web" / "woods.js").read_text()
 MAIN = (ROOT / "web" / "main.js").read_text()
+CHANNEL = float(re.search(r"CHANNEL = ([\d.]+)", (ROOT / "web" / "ground.js").read_text()).group(1))  # half the river's width
 
 
 def points(name):
@@ -18,8 +19,12 @@ def points(name):
 
 
 def track():
+    """The track's control points; the corkscrew, whose own come from web/corkscrew.js, as the straight along its axis."""
     block = re.search(r"const TRACK = \[(.*?)\n\];", MAIN, re.S).group(1)
-    return np.array([[float(x), float(z)] for x, _, z in re.findall(r"p: \[(-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\]", block)])
+    before, after = (re.findall(r"p: \[(-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\]", part) for part in block.split("...Array.from"))
+    x, z, length = map(float, re.search(r"CORKSCREW = \{ from: \[([\d.]+), [\d.]+, ([\d.]+)\], length: ([\d.]+)", MAIN).groups())
+    plan = lambda points: [[float(x), float(z)] for x, _, z in points]
+    return np.array(plan(before) + [[x, z], [x - length, z]] + plan(after))
 
 
 def scenes():
@@ -48,13 +53,10 @@ def crossings(p, q):
     return n
 
 
-RIVER_WIDTH = float(re.search(r"RIVER_WIDTH = ([\d.]+)", WOODS).group(1))
-
-
 def test_river_keeps_clear_of_every_scene():
     river = points("RIVER")
     for name, pos in scenes().items():
-        assert dist_to_polyline(pos, river) > RIVER_WIDTH / 2 + 1.0, name  # the reader sits closest: on the pond's bank
+        assert dist_to_polyline(pos, river) > CHANNEL + 1.0, name  # the reader sits closest: on the pond's bank
 
 
 def test_river_crosses_the_trail_twice_and_the_track_twice():
@@ -65,8 +67,8 @@ def test_river_crosses_the_trail_twice_and_the_track_twice():
 
 
 def test_the_river_runs_out_of_sight_at_both_ends():
-    """Both ends lie beyond the fog's far distance from the middle of the ride, so the river never visibly ends."""
+    """Both ends lie well past the trees that close the view (their models give way to billboards TREE_RANGE away)."""
     river = points("RIVER")
-    fog_far = float(re.search(r"new THREE\.Fog\(SKY, [\d.]+, ([\d.]+)\)", MAIN).group(1))
-    middle = np.array([-1.0, 4.0])
-    assert np.linalg.norm(river[0] - middle) > 0.5 * fog_far and np.linalg.norm(river[-1] - middle) > 0.5 * fog_far
+    tree_range = float(re.search(r"TREE_RANGE = ([\d.]+)", WOODS).group(1))
+    loop = track()
+    assert min(np.linalg.norm(loop - end, axis=1).min() for end in (river[0], river[-1])) > tree_range

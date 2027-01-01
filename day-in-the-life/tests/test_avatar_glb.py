@@ -1,12 +1,14 @@
 """Checks on the shared avatar and its clips. Build first:  ./build.sh"""
+import io
 import json
 from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from gltf_utils import (ASSETS, AVATAR, VRM_REQUIRED, channel_keys, duration, joint_positions, load, loop_closed,
-                        nodes_by_name, skin_vertices, skinned_meshes, source_constants, world_matrices)
+                        nodes_by_name, read_any, skin_vertices, skinned_meshes, source_constants, world_matrices)
 
 TYPING_BONES = ["leftLowerArm", "rightLowerArm", "leftHand", "rightHand", "head", "chest"]
 ENDS = ["leftHand", "rightHand", "leftFoot", "rightFoot"]  # node origins = wrists and ankles
@@ -75,6 +77,20 @@ def test_parts_are_skinned_with_at_most_4_normalised_weights(avatar):
         assert joints.max() < len(SKELETON), name
 
 
+def test_sleeves_and_cuffs_are_shirt_fabric(avatar):
+    """Every sleeve vertex samples the pale chambray, not the denim blue that fills the texture's empty space."""
+    part = avatar.meshes[[m.name for m in avatar.meshes].index("Outfit")].primitives[0]
+    texture = avatar.textures[avatar.materials[part.material].pbrMetallicRoughness.baseColorTexture.index]
+    view = avatar.bufferViews[avatar.images[texture.source].bufferView]
+    pixels = np.asarray(Image.open(io.BytesIO(avatar.binary_blob()[view.byteOffset:view.byteOffset + view.byteLength])))
+    uv = (read_any(avatar, part.attributes.TEXCOORD_0) * pixels.shape[0]).astype(int)
+    _, joints, weights, skin = skinned_meshes(avatar)["Outfit"]
+    bone = [avatar.nodes[j].name for j in avatar.skins[skin].joints]
+    sleeve = np.isin(joints[np.arange(len(joints)), weights.argmax(1)], [bone.index("leftLowerArm"), bone.index("rightLowerArm")])
+    red, blue = pixels[uv[sleeve, 1], uv[sleeve, 0]][:, [0, 2]].astype(float).T
+    assert (blue / red < 1.6).mean() > 0.98
+
+
 def test_rest_pose_is_1_83_m_standing_on_the_soles(avatar):
     """Top of the scalp (the head mesh; hair sits on top) 1.83 m above the shoe soles, which touch the ground."""
     top = skin_vertices(avatar, "Head")[:, 1].max()
@@ -125,8 +141,8 @@ def test_rest_pose_is_standing_y_up(avatar):
 
 
 def test_clips_and_durations(avatar):
-    assert sorted(a.name for a in avatar.animations) == ["ascent", "piano", "reading", "run", "teleop", "typing"]
-    assert duration(avatar, "typing") == pytest.approx(38.8, abs=1 / 24)  # one ride lap (tests/test_typing_clip.py)
+    assert sorted(a.name for a in avatar.animations) == ["ascent", "piano", "reading", "ride", "run", "teleop", "typing"]
+    assert duration(avatar, "typing") == pytest.approx(38.8, abs=1 / 24)  # its loop (tests/test_typing_clip.py)
     assert duration(avatar, "piano") == pytest.approx(38.8, abs=1 / 24)   # the passage (tests/test_piano_clip.py)
     assert duration(avatar, "ascent") == pytest.approx((ASCENT_KEYS - 1) / 24)
     assert duration(avatar, "run") == pytest.approx(16 / 24)
@@ -135,7 +151,7 @@ def test_clips_and_durations(avatar):
 
 
 def test_typing_moves_and_ends_where_it_starts(avatar):
-    """A lap of typing at the clip rate, the arms and head moving, the hands back at rest on the home row at the end."""
+    """A loop of typing at the clip rate, the arms and head moving, the hands back at rest on the home row at the end."""
     for bone in TYPING_BONES:
         q = channel_keys(avatar, "typing", bone)
         assert len(q) in (2, round(38.8 * 24) + 1), bone  # every key (or two, for a bone that never turns)

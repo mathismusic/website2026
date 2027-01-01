@@ -15,10 +15,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # Blender doesn't add the script's dir
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, noise
 
 import avatar
-from shapes import PALETTE, box, cylinder
+from shapes import (PALETTE, box, finish, lay_texture, material, photo_material, shade_contacts, smooth_and_apply,
+                    soft_box)
+from shapes import mug as mug_prop
 
 READING_FRAMES = 240  # 10 s loop
 BLANKET_TOP = 0.01
@@ -48,8 +50,7 @@ MUG_TILT = math.radians(35)                  # rim toward the face while sipping
 KNEE_POLE = Vector((0, 0, -1))
 ANKLE_UP = 0.075                             # ankle joints above the blanket, the shins lying on it
 
-PALETTE.update({"blanket": (0.80, 0.40, 0.33), "cover": (0.45, 0.20, 0.18), "paper": (0.96, 0.94, 0.86),
-                "mug": (0.95, 0.93, 0.85), "coffee": (0.30, 0.18, 0.10)})
+PALETTE.update({"cover": (0.10, 0.018, 0.016), "mug": (0.62, 0.60, 0.55), "coffee": (0.035, 0.015, 0.006)})
 
 
 def smooth(x):
@@ -181,23 +182,57 @@ def reading_pose(t):
     }}
 
 
+def build_blanket():
+    """A picnic blanket, flat under the reader, rucked up a little elsewhere, its hem down on the grass."""
+    x0, y0, y1 = 0.72, TOE.y - 0.14, 0.98  # it reaches past the toes, and past the book at the head end
+    step, verts = 0.025, []
+    nx, ny = round(2 * x0 / step), round((y1 - y0) / step)
+    for j in range(ny + 1):
+        for i in range(nx + 1):
+            x, y = -x0 + 2 * x0 * i / nx, y0 + (y1 - y0) * j / ny
+            clear = smooth((abs(x) - 0.38) / 0.2)  # 0 under the reader, the book and the mug
+            ruck = noise.noise(Vector((1.7 * x + 0.8 * y, 6 * x - 1.5 * y, 3.1))) + 0.4 * noise.noise(Vector((9 * x, 7 * y, 0)))
+            hem = min(x0 - abs(x), y - y0, y1 - y)
+            z = BLANKET_TOP + 0.028 * clear * max(0.0, ruck) - 0.012 * (1 - smooth(hem / 0.05))
+            verts.append((x + 0.012 * noise.noise(Vector((0, 3 * y, 5))), y + 0.012 * noise.noise(Vector((3 * x, 0, 9))), z))
+    faces = [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i)
+             for j in range(ny) for i in range(nx)]
+    me = bpy.data.meshes.new("Blanket")
+    me.from_pydata(verts, [], faces)
+    obj = bpy.data.objects.new("Blanket", me)
+    bpy.context.scene.collection.objects.link(obj)
+    finish(smooth_and_apply(obj), "Blanket", photo_material("gingham", 0.95))
+    lay_texture(obj, 0.62)
+
+
+def print_page(obj, x0, width):
+    """Lay the printed page over the sheet's or block's faces, `width` m wide from world x = x0."""
+    uv = obj.data.uv_layers.active
+    for poly in obj.data.polygons:
+        for loop in poly.loop_indices:
+            co = obj.matrix_world @ obj.data.vertices[obj.data.loops[loop].vertex_index].co
+            u, v = (co.x - x0) / width, (co.y - BOOK.y) / PAGE_D + 0.5
+            uv.data[loop].uv = (u, v) if abs(poly.normal.z) > 0.5 else (0.02, 0.98)  # the block's edges are blank
+    return obj
+
+
 def build_props():
-    back = TOE.y - 0.10  # the blanket reaches 10 cm past the toes; its head end stays at y = 0.95, past the book
-    box("Blanket", (0, (0.95 + back) / 2, BLANKET_TOP / 2), (1.30, 0.95 - back, BLANKET_TOP), "blanket")
-    box("BookCover", BOOK + Vector((0, 0, 0.013)), (0.31, 0.225, 0.006), "cover")
+    build_blanket()
+    for name, roughness in (("cover", 0.6), ("mug", 0.18), ("coffee", 0.05)):
+        material(name).node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = roughness
+    soft_box("BookCover", BOOK + Vector((0, 0, 0.013)), (0.31, 0.225, 0.006), "cover", 0.002)
+    page_print = photo_material("page", 0.85, bumps=False)
     for side in (-1, 1):
-        box(f"BookHalf{'LR'[side > 0]}", BOOK + Vector((side * PAGE_W / 2, 0, 0.026)), (PAGE_W, 0.21, 0.02), "paper")
+        half = soft_box(f"BookHalf{'LR'[side > 0]}", BOOK + Vector((side * PAGE_W / 2, 0, 0.026)), (PAGE_W, 0.21, 0.02), page_print, 0.0025)
+        print_page(half, min(0, side * PAGE_W), PAGE_W)
     hinge = bpy.data.objects.new("PageHinge", None)
     hinge.location = HINGE
     bpy.context.scene.collection.objects.link(hinge)
-    sheet = box("Page", HINGE + Vector((PAGE_W / 2, 0, 0.0015)), (PAGE_W, PAGE_D, 0.003), "paper")
+    sheet = box("Page", HINGE + Vector((PAGE_W / 2, 0, 0.0008)), (PAGE_W, PAGE_D, 0.0006), page_print)
+    print_page(sheet, 0, PAGE_W)
     sheet.parent = hinge
-    sheet.matrix_parent_inverse = hinge.matrix_world.inverted()
-    mug_obj = cylinder("Mug", MUG_REST, 0.04, 0.09, "mug")
-    coffee = cylinder("Coffee", MUG_REST + Vector((0, 0, 0.038)), 0.034, 0.01, "coffee")
-    coffee.parent = mug_obj
-    coffee.matrix_parent_inverse = mug_obj.matrix_world.inverted()
-    return hinge, mug_obj
+    sheet.matrix_parent_inverse = Matrix.Translation(-HINGE)
+    return hinge, mug_prop("Mug", MUG_REST, "mug", "coffee", 135)  # the handle on the far side from his palm
 
 
 def animate_props(hinge, mug_obj):
@@ -219,5 +254,7 @@ def animate_props(hinge, mug_obj):
 
 if __name__ == "__main__":
     avatar.reset_scene()
-    animate_props(*build_props())
+    props = build_props()
+    shade_contacts(distance=0.12, skip=("Page",))
+    animate_props(*props)
     avatar.export("reading")
